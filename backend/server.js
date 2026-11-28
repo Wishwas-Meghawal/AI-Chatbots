@@ -19,7 +19,10 @@ const messageRoutes = require('./routes/messageRoutes');
 const chatRoutes = require('./routes/chatRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 const Bot = require('./models/Bot');
+const User = require('./models/User');
+const jwt = require('jsonwebtoken');
 const { listBots } = require('./controllers/aiController');
+const { initChatSocket } = require('./sockets/chat.socket');
 
 // Initialize express app and HTTP server
 const app = express();
@@ -84,18 +87,41 @@ const io = new Server(server, {
   },
 });
 
-io.on('connection', (socket) => {
-  console.log(`[Socket] Client connected: ${socket.id}`);
+// Socket.io Handshake Authentication Middleware (Day 8 - Section 4.6)
+io.use(async (socket, next) => {
+  try {
+    const rawToken =
+      socket.handshake.auth?.token ||
+      socket.handshake.headers?.authorization;
 
-  socket.on('join_conversation', (conversationId) => {
-    socket.join(conversationId);
-    console.log(`[Socket] Client ${socket.id} joined conversation room: ${conversationId}`);
-  });
+    if (!rawToken) {
+      const err = new Error('Authentication error: Token required in auth.token handshake');
+      err.data = { code: 'NO_TOKEN' };
+      return next(err);
+    }
 
-  socket.on('disconnect', () => {
-    console.log(`[Socket] Client disconnected: ${socket.id}`);
-  });
+    const token = rawToken.startsWith('Bearer ') ? rawToken.slice(7) : rawToken;
+    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret');
+
+    const user = await User.findById(decoded.id).select('-password');
+    if (!user) {
+      const err = new Error('Authentication error: User not found');
+      err.data = { code: 'USER_NOT_FOUND' };
+      return next(err);
+    }
+
+    // Attach authenticated user to socket
+    socket.user = user;
+    next();
+  } catch (err) {
+    const authErr = new Error(`Authentication error: ${err.message}`);
+    authErr.data = { code: 'INVALID_TOKEN' };
+    return next(authErr);
+  }
 });
+
+// Register Day 8 Real-time Chat Socket handlers
+initChatSocket(io);
 
 // Attach io to req object so controllers can emit events if needed
 app.use((req, res, next) => {
