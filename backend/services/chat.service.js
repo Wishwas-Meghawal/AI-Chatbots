@@ -62,9 +62,14 @@ function validateMessageInput(content, maxChars) {
 
 /**
  * Checks if user has exceeded their daily message quota
+ * Reset window: 24 hours (calendar day / midnight)
  */
 async function checkDailyLimit(userId, maxDaily) {
-  const limit = maxDaily || parseInt(process.env.MAX_DAILY_MESSAGES, 10) || 100;
+  const limit =
+    maxDaily ||
+    parseInt(process.env.DAILY_MESSAGE_LIMIT, 10) ||
+    parseInt(process.env.MAX_DAILY_MESSAGES, 10) ||
+    100;
 
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
@@ -84,7 +89,7 @@ async function checkDailyLimit(userId, maxDaily) {
   });
 
   if (countToday >= limit) {
-    const err = new Error(`Daily message limit reached (${limit} messages/day). Please try again tomorrow.`);
+    const err = new Error(`Daily message limit reached (${limit} messages/day). Quota resets at midnight.`);
     err.code = 'DAILY_LIMIT_EXCEEDED';
     err.statusCode = 429;
     throw err;

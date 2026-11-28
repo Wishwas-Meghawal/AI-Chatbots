@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Radio,
   HelpCircle,
+  Clock,
 } from 'lucide-react';
 
 export default function ChatWindow({
@@ -164,8 +165,21 @@ export default function ChatWindow({
           </div>
         )}
 
-        {/* Friendly Chat Error Alert with Retry button */}
-        {chatError && (
+        {/* Friendly Chat Error or Daily Quota Alert */}
+        {chatError && chatError.code === 'DAILY_LIMIT_EXCEEDED' ? (
+          <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-500/40 text-amber-900 dark:text-amber-200 flex items-start space-x-3 max-w-2xl mx-auto my-4 shadow-lg animate-in fade-in duration-200">
+            <Clock className="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" />
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                Daily Message Limit Reached
+              </h4>
+              <p className="mt-1 text-sm text-amber-800 dark:text-amber-200/90 leading-relaxed">
+                {chatError.message ||
+                  'You have reached your daily message quota for today. Your limit will automatically reset in 24 hours at midnight.'}
+              </p>
+            </div>
+          </div>
+        ) : chatError ? (
           <div className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-500/40 text-red-900 dark:text-red-200 flex items-start justify-between gap-4 max-w-2xl mx-auto my-4 shadow-lg animate-in fade-in duration-200">
             <div className="flex items-start space-x-3">
               <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
@@ -189,7 +203,7 @@ export default function ChatWindow({
               </button>
             )}
           </div>
-        )}
+        ) : null}
 
         <div ref={messagesEndRef} />
       </div>

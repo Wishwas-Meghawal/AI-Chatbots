@@ -15,6 +15,7 @@ const {
   validateMessage,
   validateChatQuery,
   validateRenameConversation,
+  validateCreateConversation,
   validateObjectId,
 } = require('../middleware/validation');
 
@@ -23,7 +24,7 @@ router.use(protect);
 
 // Collection routes
 router.route('/')
-  .post(createConversation)
+  .post(validateCreateConversation, createConversation)
   .get(getConversations);
 
 // Individual conversation routes

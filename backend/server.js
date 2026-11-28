@@ -1,6 +1,8 @@
 const express = require('express');
 const http = require('http');
 const cors = require('cors');
+const helmet = require('helmet');
+const { rateLimit } = require('express-rate-limit');
 const morgan = require('morgan');
 const dotenv = require('dotenv');
 const { Server } = require('socket.io');
@@ -33,26 +35,77 @@ connectDB().then(() => {
   Bot.seedDefaultBots().catch((err) => console.warn('[Bot Seed] Skipped:', err.message));
 });
 
-// CORS setup
-const allowedOrigins = [
-  process.env.CLIENT_URL,
-  'http://localhost:5173',
-  'http://localhost:3000',
-  'http://127.0.0.1:5173',
-  'http://127.0.0.1:3000',
-].filter(Boolean);
-
+// 1. Helmet Security Headers (Day 11 - Requirement 1)
 app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(null, true);
-    },
-    credentials: true,
+  helmet({
+    contentSecurityPolicy: false, // Allows flexible API clients & dev setups
+    crossOriginEmbedderPolicy: false,
   })
 );
+
+// 2. Strict CORS setup (Day 11 - Requirement 1)
+const allowedOrigins = [
+  process.env.CLIENT_URL,
+  ...(process.env.NODE_ENV !== 'production'
+    ? ['http://localhost:5173', 'http://localhost:3000', 'http://127.0.0.1:5173', 'http://127.0.0.1:3000']
+    : []),
+].filter(Boolean);
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    // Allow non-browser agents (Postman, curl, internal tests) without Origin header
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    const corsErr = new Error(`CORS policy violation: Origin '${origin}' is not allowed`);
+    corsErr.statusCode = 403;
+    corsErr.code = 'CORS_FORBIDDEN';
+    return callback(corsErr, false);
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Cookie', 'X-Requested-With', 'x-test-rate-limit'],
+};
+
+app.use(cors(corsOptions));
+
+// 3. Rate Limiters (Day 11 - Requirement 1)
+// Strict Auth Rate Limiter: max 20 requests per 15 min on /api/auth
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  statusCode: 429,
+  skip: (req) => process.env.NODE_ENV === 'test' && !req.headers['x-test-rate-limit'],
+  message: {
+    success: false,
+    code: 'RATE_LIMIT_EXCEEDED',
+    error: 'Too many authentication attempts from this IP, please try again after 15 minutes',
+    message: 'Too many authentication attempts from this IP, please try again after 15 minutes',
+  },
+});
+
+// General API Rate Limiter: max 300 requests per 15 min on all /api routes
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  statusCode: 429,
+  skip: (req) => {
+    // Health checks and test runs without explicit rate limit test are skipped
+    if (req.path === '/health' || req.path === '/api/health') return true;
+    return process.env.NODE_ENV === 'test' && !req.headers['x-test-rate-limit'];
+  },
+  message: {
+    success: false,
+    code: 'RATE_LIMIT_EXCEEDED',
+    error: 'API rate limit exceeded, please slow down your requests',
+    message: 'API rate limit exceeded, please slow down your requests',
+  },
+});
 
 // Cookie parser middleware (lightweight native parser)
 app.use((req, res, next) => {
@@ -129,6 +182,32 @@ app.use((req, res, next) => {
   next();
 });
 
+// Health check endpoint handler (Day 11 - Requirement 7)
+const healthHandler = (req, res) => {
+  const dbStatus = getDbStatus();
+  const isHealthy = dbStatus.isConnected === true || dbStatus.connected === true;
+  res.status(isHealthy ? 200 : 503).json({
+    status: isHealthy ? 'healthy' : 'degraded',
+    timestamp: new Date().toISOString(),
+    uptime: Math.floor(process.uptime()),
+    version: require('./package.json').version || '1.0.0',
+    environment: process.env.NODE_ENV || 'development',
+    database: dbStatus,
+    aiProvider: {
+      active: aiProvider?.name || process.env.AI_PROVIDER || 'mock',
+      configured: true,
+    },
+    memory: {
+      heapUsedMB: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
+      rssMB: Math.round(process.memoryUsage().rss / 1024 / 1024),
+    },
+  });
+};
+
+// Root health endpoints (/health and /api/health)
+app.get('/health', healthHandler);
+app.get('/api/health', healthHandler);
+
 // Root API Welcome Route
 app.get('/', (req, res) => {
   res.json({
@@ -136,7 +215,8 @@ app.get('/', (req, res) => {
     version: '1.0.0',
     status: 'online',
     endpoints: {
-      health: '/api/health',
+      health: '/health',
+      apiHealth: '/api/health',
       auth: '/api/auth',
       conversations: '/api/conversations',
       chat: '/api/chat',
@@ -144,21 +224,9 @@ app.get('/', (req, res) => {
   });
 });
 
-// Health check endpoint
-app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'healthy',
-    timestamp: new Date().toISOString(),
-    database: getDbStatus(),
-    aiProvider: {
-      active: aiProvider.name,
-      configured: true,
-    },
-  });
-});
-
-// Mount Routers
-app.use('/api/auth', authRoutes);
+// Mount Routers with rate limiting
+app.use('/api/', apiLimiter);
+app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/chat', chatRoutes);

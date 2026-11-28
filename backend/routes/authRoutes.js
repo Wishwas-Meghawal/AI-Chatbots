@@ -9,7 +9,7 @@ const {
   updatePreferences,
 } = require('../controllers/authController');
 const { protect } = require('../middleware/auth');
-const { validateRegister, validateLogin } = require('../middleware/validation');
+const { validateRegister, validateLogin, validatePreferences } = require('../middleware/validation');
 
 // @route   POST /api/auth/register
 router.post('/register', validateRegister, register);
@@ -28,6 +28,6 @@ router.post('/logout', logoutHandler);
 router.get('/me', protect, getMe);
 
 // @route   PATCH /api/auth/preferences
-router.patch('/preferences', protect, updatePreferences);
+router.patch('/preferences', protect, validatePreferences, updatePreferences);
 
 module.exports = router;

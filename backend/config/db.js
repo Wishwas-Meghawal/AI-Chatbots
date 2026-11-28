@@ -45,9 +45,12 @@ mongoose.connection.on('reconnected', () => {
 const getDbStatus = () => {
   const states = ['disconnected', 'connected', 'connecting', 'disconnecting'];
   const stateCode = mongoose.connection.readyState;
+  const isConn = stateCode === 1;
   return {
     state: states[stateCode] || 'unknown',
-    isConnected: stateCode === 1,
+    isConnected: isConn,
+    connected: isConn,
+    readyState: stateCode,
     host: mongoose.connection.host || null,
     name: mongoose.connection.name || null,
   };

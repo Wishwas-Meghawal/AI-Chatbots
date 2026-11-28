@@ -1,196 +1,300 @@
+/**
+ * Request Validation Middleware (Day 11 - Security & Hardening)
+ * 
+ * Uses Zod for strict schema validation across request body, params, and queries:
+ * - String trimming and sanitization
+ * - Maximum character caps (MAX_INPUT_CHARS)
+ * - Strict MongoDB 24-character hexadecimal ObjectId verification
+ * - Strong email regex and password minimum length
+ * - Clean, actionable error reporting without leaking internal details
+ */
+
+const { z } = require('zod');
 const mongoose = require('mongoose');
 
-/**
- * Validate user registration payload
- */
-const validateRegister = (req, res, next) => {
-  const { name, email, password } = req.body;
-  const errors = [];
-
-  if (!name || typeof name !== 'string' || name.trim().length === 0) {
-    errors.push('Name is required');
-  } else if (name.trim().length > 50) {
-    errors.push('Name cannot exceed 50 characters');
-  }
-
-  const emailRegex = /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/;
-  if (!email || !emailRegex.test(email.trim())) {
-    errors.push('A valid email address is required');
-  }
-
-  if (!password || typeof password !== 'string' || password.length < 6) {
-    errors.push('Password is required and must be at least 6 characters long');
-  }
-
-  if (errors.length > 0) {
-    return res.status(400).json({
-      success: false,
-      message: 'Validation failed',
-      errors,
-    });
-  }
-
-  next();
+// Helper to dynamically read MAX_INPUT_CHARS from env
+const getMaxInputChars = () => {
+  const parsed = parseInt(process.env.MAX_INPUT_CHARS, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1000;
 };
 
-/**
- * Validate user login payload
- */
-const validateLogin = (req, res, next) => {
-  const { email, password } = req.body;
-  const errors = [];
-
-  if (!email || typeof email !== 'string') {
-    errors.push('Email is required');
-  }
-
-  if (!password || typeof password !== 'string') {
-    errors.push('Password is required');
-  }
-
-  if (errors.length > 0) {
-    return res.status(400).json({
-      success: false,
-      message: 'Validation failed',
-      errors,
-    });
-  }
-
-  next();
-};
+// Reusable MongoDB ObjectId schema
+const objectIdSchema = (paramName = 'id') =>
+  z.string({
+    required_error: `Parameter '${paramName}' is required`,
+    invalid_type_error: `Parameter '${paramName}' must be a string`,
+  }).refine((val) => mongoose.Types.ObjectId.isValid(val), {
+    message: `Invalid ID format for parameter '${paramName}'`,
+  });
 
 /**
- * Validate message creation payload
+ * Higher-order middleware function to validate request against Zod schemas
  */
-const validateMessage = (req, res, next) => {
-  const content = req.body.content || req.body.message || req.body.prompt;
-
-  if (!content || typeof content !== 'string' || content.trim().length === 0) {
-    return res.status(400).json({
-      success: false,
-      message: 'Message content cannot be empty',
-    });
-  }
-
-  req.body.content = content.trim();
-  next();
-};
-
-/**
- * Validate chat query payload for AI completion
- */
-const validateChatQuery = (req, res, next) => {
-  const text = req.body.message || req.body.prompt || req.body.content;
-
-  if (!text || typeof text !== 'string' || text.trim().length === 0) {
-    return res.status(400).json({
-      success: false,
-      message: 'Please provide a non-empty query (e.g. { "message": "your query" })',
-    });
-  }
-
-  req.body.message = text.trim();
-  next();
-};
-
-/**
- * Validate AI Test endpoint payload (Day 4 Plan)
- * Caps message length with MAX_INPUT_CHARS and validates presence of botSlug and message
- */
-const validateAiTestBody = (req, res, next) => {
-  const { botSlug, message } = req.body;
-  const maxChars = parseInt(process.env.MAX_INPUT_CHARS, 10) || 2000;
-
-  if (!botSlug || typeof botSlug !== 'string' || botSlug.trim().length === 0) {
-    return res.status(400).json({
-      success: false,
-      error: 'botSlug is required and must be a non-empty string',
-    });
-  }
-
-  if (!message || typeof message !== 'string' || message.trim().length === 0) {
-    return res.status(400).json({
-      success: false,
-      error: 'message is required and must be a non-empty string',
-    });
-  }
-
-  if (message.length > maxChars) {
-    return res.status(400).json({
-      success: false,
-      error: `Message exceeds maximum allowed length of ${maxChars} characters (provided: ${message.length})`,
-    });
-  }
-
-  req.body.botSlug = botSlug.trim();
-  req.body.message = message.trim();
-  next();
-};
-
-/**
- * Validate MongoDB ObjectId in request parameters
- */
-const validateObjectId = (paramName = 'id') => {
-  return (req, res, next) => {
-    const id = req.params[paramName];
-    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({
-        success: false,
-        message: `Invalid ID format for parameter '${paramName}'`,
-      });
+const validateRequest = ({ body, params, query }) => {
+  return async (req, res, next) => {
+    try {
+      if (body) {
+        req.body = await body.parseAsync(req.body);
+      }
+      if (params) {
+        req.params = await params.parseAsync(req.params);
+      }
+      if (query) {
+        req.query = await query.parseAsync(req.query);
+      }
+      next();
+    } catch (err) {
+      if (err instanceof z.ZodError || err.name === 'ZodError') {
+        const issues = err.issues || err.errors || [];
+        const errors = issues.map((e) => e.message || 'Validation error');
+        const firstMessage = errors[0] || 'Validation failed';
+        return res.status(400).json({
+          success: false,
+          code: 'VALIDATION_ERROR',
+          error: firstMessage,
+          message: firstMessage,
+          errors,
+          details: issues.map((e) => ({
+            field: Array.isArray(e.path) ? e.path.join('.') : String(e.path || ''),
+            message: e.message || '',
+          })),
+        });
+      }
+      next(err);
     }
-    next();
   };
 };
 
 /**
- * Validate conversation rename payload (PATCH /api/conversations/:id)
+ * 1. User Registration Schema
  */
-const validateRenameConversation = (req, res, next) => {
-  const { title } = req.body;
+const registerSchema = z.object({
+  name: z
+    .string({ required_error: 'Name is required' })
+    .trim()
+    .min(1, 'Name is required')
+    .max(50, 'Name cannot exceed 50 characters'),
+  email: z
+    .string({ required_error: 'A valid email address is required' })
+    .trim()
+    .toLowerCase()
+    .email('A valid email address is required'),
+  password: z
+    .string({ required_error: 'Password is required' })
+    .min(6, 'Password is required and must be at least 6 characters long'),
+  preferences: z
+    .object({
+      theme: z.enum(['light', 'dark']).optional(),
+    })
+    .optional(),
+});
 
-  if (!title || typeof title !== 'string' || title.trim().length === 0) {
-    return res.status(400).json({
-      success: false,
-      error: 'title is required and must be a non-empty string',
-    });
-  }
-
-  if (title.trim().length > 100) {
-    return res.status(400).json({
-      success: false,
-      error: 'title cannot exceed 100 characters',
-    });
-  }
-
-  req.body.title = title.trim();
-  next();
-};
+const validateRegister = validateRequest({ body: registerSchema });
 
 /**
- * Validate message rating payload (PATCH /api/messages/:id/rating)
- * Rating must be 'up', 'down', or null
+ * 2. User Login Schema
  */
-const validateRatingBody = (req, res, next) => {
-  const { rating } = req.body;
+const loginSchema = z.object({
+  email: z
+    .string({ required_error: 'Email is required' })
+    .trim()
+    .min(1, 'Email is required'),
+  password: z
+    .string({ required_error: 'Password is required' })
+    .min(1, 'Password is required'),
+});
 
-  if (rating !== 'up' && rating !== 'down' && rating !== null) {
-    return res.status(400).json({
-      success: false,
-      error: "Rating must be 'up', 'down', or null",
-    });
-  }
+const validateLogin = validateRequest({ body: loginSchema });
 
-  next();
+/**
+ * 3. User Preferences Schema (Theme toggle)
+ */
+const preferencesSchema = z.object({
+  theme: z.enum(['light', 'dark'], {
+    errorMap: () => ({ message: "Theme must be either 'light' or 'dark'" }),
+  }),
+});
+
+const validatePreferences = validateRequest({ body: preferencesSchema });
+
+/**
+ * 4. Create Conversation Schema
+ */
+const createConversationSchema = z
+  .object({
+    botSlug: z.string().trim().min(1).max(50).optional(),
+    bot: z.string().trim().optional(),
+    botType: z.string().trim().optional(),
+    title: z.string().trim().max(100, 'Title cannot exceed 100 characters').optional(),
+  })
+  .passthrough();
+
+const validateCreateConversation = validateRequest({ body: createConversationSchema });
+
+/**
+ * 5. Rename Conversation Schema
+ */
+const renameConversationSchema = z.object({
+  title: z
+    .string({ required_error: 'title is required and must be a non-empty string' })
+    .trim()
+    .min(1, 'title is required and must be a non-empty string')
+    .max(100, 'title cannot exceed 100 characters'),
+});
+
+const validateRenameConversation = validateRequest({ body: renameConversationSchema });
+
+/**
+ * 6. Send Message Schema (POST /api/conversations/:id/messages)
+ * Validates presence of text in content/message/prompt, trims it, and enforces MAX_INPUT_CHARS cap.
+ */
+const messageBodySchema = z
+  .object({
+    content: z.string().optional(),
+    message: z.string().optional(),
+    prompt: z.string().optional(),
+    sender: z.enum(['user', 'ai', 'assistant']).optional(),
+    feedback: z.any().optional(),
+    metadata: z.any().optional(),
+  })
+  .passthrough()
+  .superRefine((data, ctx) => {
+    const raw = data.content ?? data.message ?? data.prompt;
+    if (typeof raw !== 'string' || raw.trim().length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['content'],
+        message: 'Message content cannot be empty',
+      });
+      return;
+    }
+
+    const trimmed = raw.trim();
+    const maxChars = getMaxInputChars();
+    if (trimmed.length > maxChars) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['content'],
+        message: `Message exceeds maximum allowed length of ${maxChars} characters (provided: ${trimmed.length})`,
+      });
+    }
+  })
+  .transform((data) => {
+    const raw = data.content ?? data.message ?? data.prompt ?? '';
+    const trimmed = raw.trim();
+    return {
+      ...data,
+      content: trimmed,
+      message: trimmed,
+    };
+  });
+
+const validateMessage = validateRequest({ body: messageBodySchema });
+
+/**
+ * 7. AI Chat Query Schema (POST /api/chat)
+ */
+const chatQuerySchema = z
+  .object({
+    message: z.string().optional(),
+    content: z.string().optional(),
+    prompt: z.string().optional(),
+  })
+  .passthrough()
+  .superRefine((data, ctx) => {
+    const raw = data.message ?? data.content ?? data.prompt;
+    if (typeof raw !== 'string' || raw.trim().length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['message'],
+        message: 'Please provide a non-empty query (e.g. { "message": "your query" })',
+      });
+      return;
+    }
+
+    const trimmed = raw.trim();
+    const maxChars = getMaxInputChars();
+    if (trimmed.length > maxChars) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['message'],
+        message: `Message exceeds maximum allowed length of ${maxChars} characters (provided: ${trimmed.length})`,
+      });
+    }
+  })
+  .transform((data) => {
+    const raw = data.message ?? data.content ?? data.prompt ?? '';
+    const trimmed = raw.trim();
+    return {
+      ...data,
+      message: trimmed,
+      content: trimmed,
+    };
+  });
+
+const validateChatQuery = validateRequest({ body: chatQuerySchema });
+
+/**
+ * 8. AI Test Endpoint Schema (POST /api/ai/test)
+ */
+const aiTestSchema = z
+  .object({
+    botSlug: z
+      .string({ required_error: 'botSlug is required and must be a non-empty string' })
+      .trim()
+      .min(1, 'botSlug is required and must be a non-empty string'),
+    message: z
+      .string({ required_error: 'message is required and must be a non-empty string' })
+      .trim()
+      .min(1, 'message is required and must be a non-empty string'),
+  })
+  .superRefine((data, ctx) => {
+    const maxChars = getMaxInputChars();
+    if (data.message.length > maxChars) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['message'],
+        message: `Message exceeds maximum allowed length of ${maxChars} characters (provided: ${data.message.length})`,
+      });
+    }
+  });
+
+const validateAiTestBody = validateRequest({ body: aiTestSchema });
+
+/**
+ * 9. Message Rating Schema (PATCH /api/messages/:id/rating)
+ */
+const ratingSchema = z.object({
+  rating: z.enum(['up', 'down']).nullable().refine((val) => val === 'up' || val === 'down' || val === null, {
+    message: "Rating must be 'up', 'down', or null",
+  }),
+});
+
+const validateRatingBody = validateRequest({ body: ratingSchema });
+
+/**
+ * 10. Validate MongoDB ObjectId in request params
+ */
+const validateObjectId = (paramName = 'id') => {
+  return validateRequest({
+    params: z.object({
+      [paramName]: objectIdSchema(paramName),
+    }),
+  });
 };
 
 module.exports = {
+  z,
+  validateRequest,
   validateRegister,
   validateLogin,
+  validatePreferences,
+  validateCreateConversation,
+  validateRenameConversation,
   validateMessage,
   validateChatQuery,
   validateAiTestBody,
-  validateRenameConversation,
   validateRatingBody,
   validateObjectId,
+  getMaxInputChars,
 };
