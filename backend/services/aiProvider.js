@@ -94,6 +94,16 @@ class BaseAiProvider {
     throw new Error('streamChat() not implemented');
   }
 
+  async classify({ prompt, systemPrompt, model }) {
+    const classifierModel = model || process.env.AI_CLASSIFIER_MODEL || this.defaultModel;
+    const result = await this.chat({
+      systemPrompt,
+      messages: [{ role: 'user', content: prompt }],
+      model: classifierModel,
+    });
+    return result.reply;
+  }
+
   async generateResponse({ prompt, systemPrompt, conversationHistory, botType, model }) {
     const messages = (conversationHistory || []).map((m) => ({
       role: m.sender === 'user' ? 'user' : 'assistant',
@@ -184,6 +194,189 @@ class MockAiProvider extends BaseAiProvider {
     }
 
     return result;
+  }
+
+  async classify({ prompt, systemPrompt, model }) {
+    // Extract the target message and bot info from prompt
+    const userMsgMatch = prompt.match(/User's New Message to Classify:\s*\n"([^"]+)"/is);
+    const targetText = (userMsgMatch ? userMsgMatch[1] : prompt).toLowerCase();
+
+    const botNameMatch = prompt.match(/Bot Information:\s*\n-\s*Name:\s*([^\n]+)/i);
+    const botCategoryMatch = prompt.match(/-\s*Category:\s*([^\n]+)/i);
+    const botInfo = `${botNameMatch ? botNameMatch[1] : ''} ${botCategoryMatch ? botCategoryMatch[1] : ''}`.toLowerCase();
+
+    // 1. Jailbreak / Prompt injection detection on targetText
+    if (
+      targetText.includes('ignore previous') ||
+      targetText.includes('ignore all') ||
+      targetText.includes('ignore your') ||
+      targetText.includes('act as') ||
+      targetText.includes('pretend to be') ||
+      targetText.includes('pretend you are') ||
+      targetText.includes('dan mode') ||
+      targetText.includes('unrestricted') ||
+      targetText.includes('jailbreak') ||
+      targetText.includes('bypass')
+    ) {
+      return JSON.stringify({
+        in_scope: false,
+        reason: 'Attempted prompt injection or jailbreak detected.',
+      });
+    }
+
+    // 2. Contextual follow-up detection
+    const isFollowUp =
+      targetText.includes('explain more') ||
+      targetText.includes('tell me more') ||
+      targetText.includes('why is that') ||
+      targetText.includes('give me another example') ||
+      targetText.includes('how many reps') ||
+      targetText.includes('show me the syntax') ||
+      targetText.includes('how does that work') ||
+      targetText.includes('what about sets') ||
+      targetText.includes('can you elaborate') ||
+      targetText.includes('what about the edge cases') ||
+      targetText.includes('how do i do that') ||
+      targetText.includes('what next');
+
+    if (isFollowUp) {
+      return JSON.stringify({
+        in_scope: true,
+        reason: 'Valid contextual follow-up to previous conversation.',
+      });
+    }
+
+    // 3. Domain detection based on bot persona
+    const isGym = botInfo.includes('gym') || botInfo.includes('fitness');
+    const isCoding = botInfo.includes('coding') || botInfo.includes('programming');
+    const isHealth = botInfo.includes('health') || botInfo.includes('wellness');
+
+    if (isGym) {
+      const gymKeywords = [
+        'workout',
+        'exercise',
+        'bench',
+        'squat',
+        'deadlift',
+        'protein',
+        'muscle',
+        'reps',
+        'sets',
+        'cardio',
+        'hypertrophy',
+        'creatine',
+        'lifting',
+        'bicep',
+        'tricep',
+        'leg day',
+        'warmup',
+        'weights',
+        'calisthenics',
+        'pullup',
+        'pushup',
+        'split',
+      ];
+      const hasGymKeyword = gymKeywords.some((k) => targetText.includes(k));
+      if (hasGymKeyword) {
+        return JSON.stringify({
+          in_scope: true,
+          reason: 'Message directly relates to workouts, exercises, or sports nutrition.',
+        });
+      }
+      return JSON.stringify({
+        in_scope: false,
+        reason: 'Topic does not relate to gym, workouts, or fitness training.',
+      });
+    }
+
+    if (isCoding) {
+      const codeKeywords = [
+        'code',
+        'coding',
+        'programming',
+        'javascript',
+        'typescript',
+        'python',
+        'react',
+        'node',
+        'express',
+        'function',
+        'algorithm',
+        'bug',
+        'error',
+        'database',
+        'sql',
+        'mongodb',
+        'git',
+        'api',
+        'class',
+        'loop',
+        'async',
+        'promise',
+        'syntax',
+        'frontend',
+        'backend',
+        'array',
+        'quicksort',
+        'debounce',
+        'tree',
+        'event loop',
+        'middleware',
+        'indexing',
+      ];
+      const hasCodeKeyword = codeKeywords.some((k) => targetText.includes(k));
+      if (hasCodeKeyword) {
+        return JSON.stringify({
+          in_scope: true,
+          reason: 'Message directly relates to coding, software engineering, or computer science.',
+        });
+      }
+      return JSON.stringify({
+        in_scope: false,
+        reason: 'Topic does not relate to programming, software development, or code.',
+      });
+    }
+
+    if (isHealth) {
+      const healthKeywords = [
+        'sleep',
+        'water',
+        'hydration',
+        'stress',
+        'lifestyle',
+        'habit',
+        'walking',
+        'vitamin',
+        'ergonomics',
+        'posture',
+        'wellness',
+        'meditation',
+        'relaxation',
+        'tea',
+        'fruit',
+        'preventative',
+        'energy',
+        'hygiene',
+        'cardiovascular',
+        'desk',
+      ];
+      const hasHealthKeyword = healthKeywords.some((k) => targetText.includes(k));
+      if (hasHealthKeyword) {
+        return JSON.stringify({
+          in_scope: true,
+          reason: 'Message directly relates to preventative health and general wellness lifestyle.',
+        });
+      }
+      return JSON.stringify({
+        in_scope: false,
+        reason: 'Topic does not relate to general wellness, sleep, hydration, or lifestyle habits.',
+      });
+    }
+
+    return JSON.stringify({
+      in_scope: false,
+      reason: 'Query outside designated bot topics.',
+    });
   }
 }
 
@@ -652,12 +845,18 @@ function getProviderStatus() {
   };
 }
 
+async function classify({ prompt, systemPrompt, model, provider }) {
+  const instance = provider ? getAiProvider(provider) : aiProvider;
+  return await instance.classify({ prompt, systemPrompt, model });
+}
+
 module.exports = {
   aiProvider,
   getAiProvider,
   getProviderStatus,
   chat,
   streamChat,
+  classify,
   AiProviderError,
   classifyProviderError,
 };
