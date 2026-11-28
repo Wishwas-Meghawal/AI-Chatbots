@@ -79,4 +79,31 @@ const optionalAuth = async (req, res, next) => {
   }
 };
 
-module.exports = { protect, optionalAuth };
+/**
+ * Admin authorization middleware (Day 12)
+ * Ensures req.user exists and has role === 'admin'.
+ * Returns 403 Forbidden if not admin.
+ */
+const requireAdmin = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({
+      success: false,
+      code: 'UNAUTHORIZED',
+      message: 'Authentication required',
+      error: 'Authentication required',
+    });
+  }
+
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({
+      success: false,
+      code: 'FORBIDDEN',
+      message: 'Access denied: Admin role required',
+      error: 'Access denied: Admin role required',
+    });
+  }
+
+  next();
+};
+
+module.exports = { protect, optionalAuth, requireAdmin, admin: requireAdmin };

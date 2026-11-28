@@ -15,7 +15,9 @@
     "test:day8": "node test/day8.test.js",
     "test:day9": "node test/day9.test.js",
     "test:day10": "node test/day10.test.js",
-    "test:day11": "node test/day11.test.js"
+    "test:day11": "node test/day11.test.js",
+    "test:day12": "node test/day12.test.js",
+    "make-admin": "node scripts/makeAdmin.js"
   },
   "keywords": [
     "chat",

@@ -42,13 +42,13 @@ export default function Home() {
           <Sparkles className="w-3.5 h-3.5" />
           <span>Intelligent Domain Specialists</span>
         </div>
-        <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white tracking-tight leading-tight">
+        <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
           Talk with Specialized{' '}
-          <span className="bg-gradient-to-r from-indigo-400 via-violet-400 to-pink-400 bg-clip-text text-transparent">
+          <span className="bg-gradient-to-r from-indigo-500 via-violet-500 to-pink-500 dark:from-indigo-400 dark:via-violet-400 dark:to-pink-400 bg-clip-text text-transparent">
             AI Personas
           </span>
         </h1>
-        <p className="mt-5 text-base sm:text-lg text-slate-400 leading-relaxed max-w-2xl mx-auto">
+        <p className="mt-5 text-base sm:text-lg text-slate-600 dark:text-slate-400 leading-relaxed max-w-2xl mx-auto">
           Choose a tailored bot with specialized system prompts, topic-guard enforcement,
           and domain expertise. From gym coaching to clean code generation and health guidance.
         </p>
@@ -56,12 +56,12 @@ export default function Home() {
 
       {/* Bot Cards Section */}
       <div className="space-y-6">
-        <div className="flex items-center justify-between border-b border-slate-800/80 pb-4">
-          <div className="flex items-center space-x-2 text-slate-200">
-            <Layers className="w-5 h-5 text-indigo-400" />
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800/80 pb-4">
+          <div className="flex items-center space-x-2 text-slate-800 dark:text-slate-200">
+            <Layers className="w-5 h-5 text-indigo-500 dark:text-indigo-400" />
             <h2 className="text-lg font-bold">Available Bots</h2>
             {!loading && (
-              <span className="ml-2 px-2 py-0.5 text-xs rounded-full bg-slate-800 text-slate-400 border border-slate-700/60">
+              <span className="ml-2 px-2 py-0.5 text-xs rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700/60">
                 {bots.length}
               </span>
             )}

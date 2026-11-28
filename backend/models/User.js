@@ -31,6 +31,12 @@ const UserSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    role: {
+      type: String,
+      enum: ['user', 'admin'],
+      default: 'user',
+      index: true,
+    },
     preferences: {
       theme: {
         type: String,
@@ -66,7 +72,7 @@ UserSchema.methods.matchPassword = async function (enteredPassword) {
 // Sign JWT token for user authentication
 UserSchema.methods.getSignedJwtToken = function () {
   return jwt.sign(
-    { id: this._id, email: this.email, name: this.name },
+    { id: this._id, email: this.email, name: this.name, role: this.role || 'user' },
     process.env.JWT_SECRET || 'dev_secret_key_change_me',
     {
       expiresIn: process.env.JWT_EXPIRE || '7d',
