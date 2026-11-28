@@ -1,4 +1,39 @@
+const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+
+/**
+ * Helper to generate tokens and set HTTP-only refresh cookie
+ */
+const sendTokenResponse = (user, statusCode, res, message) => {
+  const accessToken = user.getSignedJwtToken();
+  const refreshToken = jwt.sign(
+    { id: user._id },
+    process.env.REFRESH_TOKEN_SECRET || process.env.JWT_SECRET || 'dev_secret_key_change_me',
+    { expiresIn: '7d' }
+  );
+
+  res.cookie('refreshToken', refreshToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+  });
+
+  res.status(statusCode).json({
+    success: true,
+    message,
+    accessToken,
+    token: accessToken, // for backward compatibility
+    user: {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      avatar: user.avatar,
+      preferences: user.preferences,
+      createdAt: user.createdAt,
+    },
+  });
+};
 
 /**
  * @desc    Register a new user
@@ -24,21 +59,7 @@ const register = async (req, res, next) => {
       preferences: preferences || {},
     });
 
-    const token = user.getSignedJwtToken();
-
-    res.status(201).json({
-      success: true,
-      message: 'User registered successfully',
-      token,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        avatar: user.avatar,
-        preferences: user.preferences,
-        createdAt: user.createdAt,
-      },
-    });
+    sendTokenResponse(user, 201, res, 'User registered successfully');
   } catch (error) {
     next(error);
   }
@@ -69,24 +90,91 @@ const login = async (req, res, next) => {
       });
     }
 
-    const token = user.getSignedJwtToken();
+    sendTokenResponse(user, 200, res, 'User logged in successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Refresh access token using HTTP-only refresh token cookie
+ * @route   POST /api/auth/refresh or GET /api/auth/refresh
+ * @access  Public (via cookie)
+ */
+const refreshTokenHandler = async (req, res, next) => {
+  try {
+    // Read from cookie (or header fallback)
+    let token = req.cookies?.refreshToken;
+
+    if (!token && req.headers.cookie) {
+      const match = req.headers.cookie.match(/(?:^|;\s*)refreshToken=([^;]+)/);
+      if (match) {
+        token = decodeURIComponent(match[1]);
+      }
+    }
+
+    if (!token && req.headers['x-refresh-token']) {
+      token = req.headers['x-refresh-token'];
+    }
+
+    if (!token) {
+      return res.status(401).json({
+        success: false,
+        message: 'Refresh token not found or expired',
+      });
+    }
+
+    const decoded = jwt.verify(
+      token,
+      process.env.REFRESH_TOKEN_SECRET || process.env.JWT_SECRET || 'dev_secret_key_change_me'
+    );
+
+    const user = await User.findById(decoded.id);
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: 'User no longer exists',
+      });
+    }
+
+    const accessToken = user.getSignedJwtToken();
 
     res.status(200).json({
       success: true,
-      message: 'User logged in successfully',
-      token,
+      accessToken,
+      token: accessToken,
       user: {
         id: user._id,
         name: user.name,
         email: user.email,
         avatar: user.avatar,
         preferences: user.preferences,
-        createdAt: user.createdAt,
       },
     });
   } catch (error) {
-    next(error);
+    return res.status(401).json({
+      success: false,
+      message: 'Invalid or expired refresh token',
+    });
   }
+};
+
+/**
+ * @desc    Log out user and clear refresh token cookie
+ * @route   POST /api/auth/logout
+ * @access  Public
+ */
+const logoutHandler = async (req, res) => {
+  res.clearCookie('refreshToken', {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+  });
+
+  res.status(200).json({
+    success: true,
+    message: 'User logged out successfully',
+  });
 };
 
 /**
@@ -115,5 +203,7 @@ const getMe = async (req, res, next) => {
 module.exports = {
   register,
   login,
+  refreshTokenHandler,
+  logoutHandler,
   getMe,
 };

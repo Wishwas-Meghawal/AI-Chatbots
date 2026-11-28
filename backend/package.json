@@ -10,7 +10,8 @@
     "test:day3": "node test/day3.test.js",
     "test:day4": "node test/day4.test.js",
     "test:guard": "node test/guardRunner.js",
-    "test:day6": "node test/day6.test.js"
+    "test:day6": "node test/day6.test.js",
+    "test:day7": "node test/day7.test.js"
   },
   "keywords": [
     "chat",

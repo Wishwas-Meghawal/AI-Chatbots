@@ -19,6 +19,7 @@ const messageRoutes = require('./routes/messageRoutes');
 const chatRoutes = require('./routes/chatRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 const Bot = require('./models/Bot');
+const { listBots } = require('./controllers/aiController');
 
 // Initialize express app and HTTP server
 const app = express();
@@ -30,13 +31,40 @@ connectDB().then(() => {
 });
 
 // CORS setup
-const clientOrigin = process.env.CLIENT_URL || 'http://localhost:3000';
+const allowedOrigins = [
+  process.env.CLIENT_URL,
+  'http://localhost:5173',
+  'http://localhost:3000',
+  'http://127.0.0.1:5173',
+  'http://127.0.0.1:3000',
+].filter(Boolean);
+
 app.use(
   cors({
-    origin: clientOrigin,
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, true);
+    },
     credentials: true,
   })
 );
+
+// Cookie parser middleware (lightweight native parser)
+app.use((req, res, next) => {
+  req.cookies = {};
+  const cookieHeader = req.headers.cookie;
+  if (cookieHeader) {
+    cookieHeader.split(';').forEach((cookie) => {
+      const parts = cookie.split('=');
+      const key = parts[0].trim();
+      const val = parts.slice(1).join('=').trim();
+      req.cookies[key] = decodeURIComponent(val);
+    });
+  }
+  next();
+});
 
 // Body parser
 app.use(express.json());
@@ -50,7 +78,7 @@ if (process.env.NODE_ENV !== 'test') {
 // Socket.io setup (Initialized for real-time chat architecture)
 const io = new Server(server, {
   cors: {
-    origin: clientOrigin,
+    origin: allowedOrigins,
     methods: ['GET', 'POST'],
     credentials: true,
   },
@@ -109,6 +137,7 @@ app.use('/api/conversations', conversationRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/ai', aiRoutes);
+app.get('/api/bots', listBots);
 
 // 404 Route Not Found handler
 app.use((req, res, next) => {
