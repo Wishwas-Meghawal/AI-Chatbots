@@ -8,8 +8,8 @@ import {
   AlertTriangle,
   RotateCcw,
   Compass,
-  User,
-  Bot,
+  ThumbsUp,
+  ThumbsDown,
 } from 'lucide-react';
 import { getBotIcon } from '../utils/constants';
 
@@ -27,9 +27,9 @@ function CodeBlock({ language, value }) {
   };
 
   return (
-    <div className="relative my-3 rounded-xl overflow-hidden border border-slate-800 bg-slate-950/90 text-slate-200">
+    <div className="relative my-3 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100">
       {/* Code Header Bar */}
-      <div className="flex items-center justify-between px-4 py-1.5 bg-slate-900 border-b border-slate-800/80 text-xs text-slate-400">
+      <div className="flex items-center justify-between px-4 py-1.5 bg-slate-950 border-b border-slate-800 text-xs text-slate-400">
         <span className="font-mono uppercase tracking-wider text-[11px] font-semibold text-indigo-400">
           {language || 'code'}
         </span>
@@ -61,32 +61,47 @@ function CodeBlock({ language, value }) {
   );
 }
 
-export default function MessageBubble({ message, botSlug = '', onRetry }) {
+export default function MessageBubble({
+  message,
+  botSlug = '',
+  onRetry,
+  onRate,
+}) {
   const isUser = message.role === 'user' || message.sender === 'user';
   const isRefused = message.status === 'refused';
   const isError = message.status === 'error';
   const isStreaming = message.isStreaming;
 
   const botIcon = getBotIcon(botSlug);
+  const rating = message.rating; // 'up' | 'down' | null
 
-  // 1. Refused Message Style (Soft warning card with link to choose the right bot)
+  const handleThumbClick = (newRating) => {
+    if (typeof onRate !== 'function' || !message._id || message._id.startsWith('temp-')) {
+      return;
+    }
+    // Toggle to null if already selected
+    const nextVal = rating === newRating ? null : newRating;
+    onRate(message._id, nextVal);
+  };
+
+  // 1. Refused Message Style (Soft warning card)
   if (isRefused) {
     return (
       <div className="flex items-start space-x-3 my-4 max-w-2xl">
-        <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 flex-shrink-0 mt-0.5 shadow-sm">
+        <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-500 flex-shrink-0 mt-0.5 shadow-sm">
           <AlertTriangle className="w-4 h-4" />
         </div>
-        <div className="flex-1 p-4 rounded-2xl bg-amber-950/20 border border-amber-500/30 text-amber-200 shadow-md">
-          <div className="flex items-center space-x-2 text-xs font-bold uppercase tracking-wider text-amber-400 mb-1">
+        <div className="flex-1 p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-200 shadow-md">
+          <div className="flex items-center space-x-2 text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-1">
             <span>Topic Guard Refusal</span>
           </div>
-          <p className="text-sm leading-relaxed text-amber-200/90 whitespace-pre-wrap">
+          <p className="text-sm leading-relaxed text-amber-800 dark:text-amber-200/90 whitespace-pre-wrap">
             {message.content}
           </p>
-          <div className="mt-3 pt-3 border-t border-amber-500/20 flex justify-end">
+          <div className="mt-3 pt-3 border-t border-amber-200 dark:border-amber-500/20 flex justify-end">
             <Link
               to="/"
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-colors shadow-sm"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-200 dark:bg-amber-500/20 hover:bg-amber-300 dark:hover:bg-amber-500/30 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 transition-colors shadow-sm"
             >
               <Compass className="w-3.5 h-3.5" />
               <span>Explore All Bots on Home</span>
@@ -101,11 +116,11 @@ export default function MessageBubble({ message, botSlug = '', onRetry }) {
   if (isError) {
     return (
       <div className="flex items-start space-x-3 my-4 max-w-2xl">
-        <div className="w-8 h-8 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-center text-red-400 flex-shrink-0 mt-0.5">
+        <div className="w-8 h-8 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-center text-red-500 flex-shrink-0 mt-0.5">
           <AlertTriangle className="w-4 h-4" />
         </div>
-        <div className="flex-1 p-4 rounded-2xl bg-red-950/20 border border-red-500/30 text-red-200 shadow-md">
-          <p className="text-sm font-medium text-red-300">
+        <div className="flex-1 p-4 rounded-2xl bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-500/30 text-red-900 dark:text-red-200 shadow-md">
+          <p className="text-sm font-medium text-red-700 dark:text-red-300">
             {message.content || 'Failed to generate a reply. Please try again.'}
           </p>
           {typeof onRetry === 'function' && (
@@ -138,79 +153,111 @@ export default function MessageBubble({ message, botSlug = '', onRetry }) {
     );
   }
 
-  // 4. Assistant Message Bubble (Markdown + Code Blocks with Copy)
+  // 4. Assistant Message Bubble with Markdown & Thumbs Rating (Requirement 2)
   return (
-    <div className="flex items-start space-x-3 my-4 max-w-[95%] sm:max-w-[85%]">
+    <div className="flex items-start space-x-3 my-4 max-w-[95%] sm:max-w-[85%] group">
       {/* Bot Icon */}
       <div className="w-8 h-8 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-lg flex-shrink-0 mt-1 shadow-sm">
         <span>{botIcon}</span>
       </div>
 
       {/* Bubble Container */}
-      <div className="flex-1 p-4 rounded-2xl rounded-tl-sm bg-slate-900/80 border border-slate-800 text-slate-100 shadow-lg backdrop-blur-sm text-sm leading-relaxed overflow-hidden">
-        <ReactMarkdown
-          remarkPlugins={[remarkGfm]}
-          components={{
-            // Render custom CodeBlock for code fences with copy button
-            code({ node, inline, className, children, ...props }) {
-              const match = /language-(\w+)/.exec(className || '');
-              const codeString = String(children).replace(/\n$/, '');
+      <div className="flex-1 flex flex-col space-y-1.5 overflow-hidden">
+        <div className="p-4 rounded-2xl rounded-tl-sm bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 shadow-sm dark:shadow-lg text-sm leading-relaxed overflow-hidden transition-colors">
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            components={{
+              code({ node, inline, className, children, ...props }) {
+                const match = /language-(\w+)/.exec(className || '');
+                const codeString = String(children).replace(/\n$/, '');
 
-              if (!inline && match) {
-                return <CodeBlock language={match[1]} value={codeString} />;
-              }
-              if (!inline && codeString.includes('\n')) {
-                return <CodeBlock language="text" value={codeString} />;
-              }
-              return (
-                <code
-                  className="px-1.5 py-0.5 rounded-md bg-slate-800 text-indigo-300 font-mono text-xs border border-slate-700/60"
-                  {...props}
-                >
-                  {children}
-                </code>
-              );
-            },
-            // Clean paragraph spacing
-            p({ children }) {
-              return <p className="mb-2.5 last:mb-0">{children}</p>;
-            },
-            // Clean lists
-            ul({ children }) {
-              return <ul className="list-disc pl-5 mb-2.5 space-y-1">{children}</ul>;
-            },
-            ol({ children }) {
-              return <ol className="list-decimal pl-5 mb-2.5 space-y-1">{children}</ol>;
-            },
-            // Clean links
-            a({ href, children }) {
-              return (
-                <a
-                  href={href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2"
-                >
-                  {children}
-                </a>
-              );
-            },
-            // Blockquote
-            blockquote({ children }) {
-              return (
-                <blockquote className="border-l-4 border-indigo-500/50 pl-3 italic text-slate-300 my-2">
-                  {children}
-                </blockquote>
-              );
-            },
-          }}
-        >
-          {message.content}
-        </ReactMarkdown>
+                if (!inline && match) {
+                  return <CodeBlock language={match[1]} value={codeString} />;
+                }
+                if (!inline && codeString.includes('\n')) {
+                  return <CodeBlock language="text" value={codeString} />;
+                }
+                return (
+                  <code
+                    className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-300 font-mono text-xs border border-slate-200 dark:border-slate-700/60"
+                    {...props}
+                  >
+                    {children}
+                  </code>
+                );
+              },
+              p({ children }) {
+                return <p className="mb-2.5 last:mb-0">{children}</p>;
+              },
+              ul({ children }) {
+                return <ul className="list-disc pl-5 mb-2.5 space-y-1">{children}</ul>;
+              },
+              ol({ children }) {
+                return <ol className="list-decimal pl-5 mb-2.5 space-y-1">{children}</ol>;
+              },
+              a({ href, children }) {
+                return (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-indigo-600 dark:text-indigo-400 hover:underline underline-offset-2"
+                  >
+                    {children}
+                  </a>
+                );
+              },
+              blockquote({ children }) {
+                return (
+                  <blockquote className="border-l-4 border-indigo-500/50 pl-3 italic text-slate-600 dark:text-slate-300 my-2">
+                    {children}
+                  </blockquote>
+                );
+              },
+            }}
+          >
+            {message.content}
+          </ReactMarkdown>
 
-        {/* Live streaming cursor */}
-        {isStreaming && (
-          <span className="inline-block w-2 h-4 ml-1 bg-indigo-400 animate-pulse rounded-sm align-middle" />
+          {/* Live streaming cursor */}
+          {isStreaming && (
+            <span className="inline-block w-2 h-4 ml-1 bg-indigo-500 dark:bg-indigo-400 animate-pulse rounded-sm align-middle" />
+          )}
+        </div>
+
+        {/* Thumbs Up / Down Rating Bar (Requirement 2) */}
+        {!isStreaming && message._id && !message._id.startsWith('temp-') && (
+          <div className="flex items-center space-x-1 pl-1 text-xs">
+            <button
+              onClick={() => handleThumbClick('up')}
+              type="button"
+              className={`p-1.5 rounded-lg border transition-all ${
+                rating === 'up'
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/40 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+              title="Thumbs up (Good response)"
+            >
+              <ThumbsUp className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => handleThumbClick('down')}
+              type="button"
+              className={`p-1.5 rounded-lg border transition-all ${
+                rating === 'down'
+                  ? 'bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/40 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+              title="Thumbs down (Needs improvement)"
+            >
+              <ThumbsDown className="w-3.5 h-3.5" />
+            </button>
+            {rating && (
+              <span className="text-[10px] text-slate-400 pl-1">
+                {rating === 'up' ? 'Feedback saved: helpful' : 'Feedback saved: unhelpful'}
+              </span>
+            )}
+          </div>
         )}
       </div>
     </div>

@@ -6,6 +6,7 @@ const {
   refreshTokenHandler,
   logoutHandler,
   getMe,
+  updatePreferences,
 } = require('../controllers/authController');
 const { protect } = require('../middleware/auth');
 const { validateRegister, validateLogin } = require('../middleware/validation');
@@ -25,5 +26,8 @@ router.post('/logout', logoutHandler);
 
 // @route   GET /api/auth/me
 router.get('/me', protect, getMe);
+
+// @route   PATCH /api/auth/preferences
+router.patch('/preferences', protect, updatePreferences);
 
 module.exports = router;

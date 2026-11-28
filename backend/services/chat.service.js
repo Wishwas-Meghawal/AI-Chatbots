@@ -154,6 +154,7 @@ async function handleStreamingUserMessage({
   onRefused,
   onDone,
   onError,
+  signal,
 }) {
   let conversationRef = null;
 
@@ -257,6 +258,7 @@ async function handleStreamingUserMessage({
     const aiResult = await streamChat({
       systemPrompt: bot.systemPrompt,
       messages: fullHistory,
+      signal,
       onToken: (token) => {
         accumulatedText += token;
         if (typeof onToken === 'function') {

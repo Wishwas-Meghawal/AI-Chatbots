@@ -183,17 +183,30 @@ class MockAiProvider extends BaseAiProvider {
     };
   }
 
-  async streamChat({ systemPrompt, messages, onToken }) {
+  async streamChat({ systemPrompt, messages, onToken, signal }) {
     const result = await this.chat({ systemPrompt, messages });
     const words = result.reply.split(' ');
+    let streamedText = '';
 
     if (typeof onToken === 'function') {
       for (const word of words) {
-        onToken(word + ' ');
+        if (signal?.aborted) {
+          break;
+        }
+        const token = word + ' ';
+        streamedText += token;
+        onToken(token);
+        // Small delay to allow real-time token events and abort interception
+        await new Promise((r) => setTimeout(r, 15));
       }
     }
 
-    return result;
+    return {
+      ...result,
+      reply: streamedText || result.reply,
+      text: streamedText || result.reply,
+      aborted: Boolean(signal?.aborted),
+    };
   }
 
   async classify({ prompt, systemPrompt, model }) {
@@ -777,9 +790,9 @@ const aiProvider = getAiProvider();
  * - streamChat({ systemPrompt, messages, onToken })
  * - chat({ systemPrompt, messages })
  */
-async function streamChat({ systemPrompt, messages, onToken, provider }) {
+async function streamChat({ systemPrompt, messages, onToken, provider, signal }) {
   const instance = provider ? getAiProvider(provider) : aiProvider;
-  return await instance.streamChat({ systemPrompt, messages, onToken });
+  return await instance.streamChat({ systemPrompt, messages, onToken, signal });
 }
 
 async function chat({ systemPrompt, messages, provider }) {

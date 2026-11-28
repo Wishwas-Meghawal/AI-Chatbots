@@ -96,12 +96,113 @@ export const useChat = (botSlug) => {
     return null;
   }, [botSlug, socket]);
 
+  // 4. Rename a conversation (Requirement 1)
+  const renameConversation = useCallback(
+    async (conversationId, newTitle) => {
+      if (!conversationId || !newTitle.trim()) return;
+      try {
+        const res = await api.patch(`/conversations/${conversationId}`, {
+          title: newTitle.trim(),
+        });
+        const updatedConv = res.data?.data;
+
+        setConversations((prev) =>
+          prev.map((c) =>
+            c._id === conversationId
+              ? { ...c, title: updatedConv?.title || newTitle.trim() }
+              : c
+          )
+        );
+
+        if (currentConversation?._id === conversationId) {
+          setCurrentConversation((prev) => ({
+            ...prev,
+            title: updatedConv?.title || newTitle.trim(),
+          }));
+        }
+      } catch (err) {
+        console.warn('[useChat] Failed to rename conversation:', err.message);
+      }
+    },
+    [currentConversation]
+  );
+
+  // 5. Delete a conversation (Requirement 1)
+  const deleteConversation = useCallback(
+    async (conversationId) => {
+      if (!conversationId) return;
+      try {
+        await api.delete(`/conversations/${conversationId}`);
+
+        setConversations((prev) => {
+          const remaining = prev.filter((c) => c._id !== conversationId);
+
+          // If the deleted conversation was the active one, auto-switch to next
+          if (currentConversation?._id === conversationId) {
+            if (remaining.length > 0) {
+              selectConversation(remaining[0]._id, remaining);
+            } else {
+              setCurrentConversation(null);
+              setMessages([]);
+            }
+          }
+
+          return remaining;
+        });
+      } catch (err) {
+        console.warn('[useChat] Failed to delete conversation:', err.message);
+      }
+    },
+    [currentConversation, selectConversation]
+  );
+
+  // 6. Rate an assistant message (Requirement 2: Thumbs up / down)
+  const rateMessage = useCallback(async (messageId, rating) => {
+    if (!messageId) return;
+
+    // Optimistic UI update
+    setMessages((prev) =>
+      prev.map((m) => (m._id === messageId ? { ...m, rating } : m))
+    );
+
+    try {
+      await api.patch(`/messages/${messageId}/rating`, { rating });
+    } catch (err) {
+      console.warn('[useChat] Failed to save rating:', err.message);
+    }
+  }, []);
+
+  // 7. Stop generating stream (Requirement 4)
+  const stopGenerating = useCallback(() => {
+    if (!isGenerating) return;
+    setIsGenerating(false);
+    setIsTyping(false);
+
+    if (socket && socket.connected && currentConversation?._id) {
+      socket.emit('chat:stop', { conversationId: currentConversation._id });
+    }
+
+    // Finalize the streaming message
+    setMessages((prev) => {
+      const lastIdx = prev.length - 1;
+      if (lastIdx >= 0 && prev[lastIdx].role === 'assistant') {
+        const updated = [...prev];
+        updated[lastIdx] = {
+          ...updated[lastIdx],
+          isStreaming: false,
+        };
+        return updated;
+      }
+      return prev;
+    });
+  }, [isGenerating, socket, currentConversation]);
+
   // Initial load on mount or botSlug change
   useEffect(() => {
     fetchConversations();
   }, [fetchConversations]);
 
-  // 4. Socket real-time event listeners
+  // 8. Socket real-time event listeners
   useEffect(() => {
     if (!socket) return;
 
@@ -135,7 +236,6 @@ export const useChat = (botSlug) => {
           };
           return updated;
         } else {
-          // If no assistant message is present yet, create one with first token
           return [
             ...prev,
             {
@@ -280,7 +380,7 @@ export const useChat = (botSlug) => {
     };
   }, [socket]);
 
-  // 5. Send message handler
+  // 9. Send message handler
   const sendMessage = useCallback(
     async (content) => {
       if (!content || !content.trim()) return;
@@ -315,7 +415,7 @@ export const useChat = (botSlug) => {
         }
       }
 
-      // 1. Optimistically append user message
+      // Optimistically append user message
       const userMsg = {
         _id: 'user-' + Date.now(),
         role: 'user',
@@ -324,7 +424,7 @@ export const useChat = (botSlug) => {
         createdAt: new Date().toISOString(),
       };
 
-      // 2. Optimistically append placeholder for assistant response
+      // Optimistically append placeholder for assistant response
       const assistantPlaceholder = {
         _id: 'assistant-' + Date.now(),
         role: 'assistant',
@@ -336,7 +436,7 @@ export const useChat = (botSlug) => {
 
       setMessages((prev) => [...prev, userMsg, assistantPlaceholder]);
 
-      // 3. Emit socket event 'chat:send'
+      // Emit socket event 'chat:send'
       if (!socket || !socket.connected) {
         setIsGenerating(false);
         setChatError({
@@ -354,7 +454,7 @@ export const useChat = (botSlug) => {
     [botSlug, currentConversation, socket]
   );
 
-  // 6. Retry last message handler
+  // 10. Retry last message handler
   const retryLastMessage = useCallback(() => {
     if (lastUserPrompt) {
       sendMessage(lastUserPrompt);
@@ -373,6 +473,10 @@ export const useChat = (botSlug) => {
     lastUserPrompt,
     selectConversation,
     startNewChat,
+    renameConversation,
+    deleteConversation,
+    rateMessage,
+    stopGenerating,
     sendMessage,
     retryLastMessage,
     refetchConversations: fetchConversations,

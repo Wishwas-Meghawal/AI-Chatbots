@@ -13,7 +13,8 @@
     "test:day6": "node test/day6.test.js",
     "test:day7": "node test/day7.test.js",
     "test:day8": "node test/day8.test.js",
-    "test:day9": "node test/day9.test.js"
+    "test:day9": "node test/day9.test.js",
+    "test:day10": "node test/day10.test.js"
   },
   "keywords": [
     "chat",

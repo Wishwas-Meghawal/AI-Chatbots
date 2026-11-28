@@ -200,10 +200,51 @@ const getMe = async (req, res, next) => {
   }
 };
 
+/**
+ * @desc    Update user preferences (theme, defaultBot)
+ * @route   PATCH /api/auth/preferences
+ * @access  Private (JWT protected)
+ */
+const updatePreferences = async (req, res, next) => {
+  try {
+    const { theme, defaultBot } = req.body;
+    const user = await User.findById(req.user._id);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found',
+      });
+    }
+
+    if (!user.preferences) {
+      user.preferences = {};
+    }
+
+    if (theme && ['light', 'dark', 'system'].includes(theme)) {
+      user.preferences.theme = theme;
+    }
+    if (defaultBot) {
+      user.preferences.defaultBot = defaultBot;
+    }
+
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Preferences updated successfully',
+      preferences: user.preferences,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   register,
   login,
   refreshTokenHandler,
   logoutHandler,
   getMe,
+  updatePreferences,
 };

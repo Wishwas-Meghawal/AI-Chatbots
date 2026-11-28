@@ -14,16 +14,22 @@ export default function ChatPage() {
   // Socket connection state
   const { isConnected } = useSocket();
 
-  // Chat orchestration hook
+  // Chat orchestration hook with Day 10 extensions
   const {
     conversations,
     currentConversation,
     messages,
+    isLoadingConversations,
+    isLoadingMessages,
     isTyping,
     isGenerating,
     chatError,
     selectConversation,
     startNewChat,
+    renameConversation,
+    deleteConversation,
+    rateMessage,
+    stopGenerating,
     sendMessage,
     retryLastMessage,
   } = useChat(slug);
@@ -46,27 +52,33 @@ export default function ChatPage() {
   }, [slug]);
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] bg-slate-950 overflow-hidden">
-      {/* 1. Left Conversation Sidebar (Desktop sticky / Mobile slide-in drawer) */}
+    <div className="flex h-[calc(100vh-4rem)] bg-white dark:bg-slate-950 overflow-hidden transition-colors">
+      {/* 1. Left Conversation Sidebar (Desktop sticky / Mobile slide-in drawer with rename & delete) */}
       <ConversationSidebar
         conversations={conversations}
         activeId={currentConversation?._id}
         onSelect={selectConversation}
         onNewChat={startNewChat}
+        onRename={renameConversation}
+        onDelete={deleteConversation}
+        isLoading={isLoadingConversations}
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
         botName={bot?.name || slug}
       />
 
-      {/* 2. Main Chat Area */}
+      {/* 2. Main Chat Area (with Stop button, Thumbs rating, and skeletons) */}
       <ChatWindow
         bot={bot}
         botSlug={slug}
         messages={messages}
+        isLoadingMessages={isLoadingMessages}
         isTyping={isTyping}
         isGenerating={isGenerating}
         chatError={chatError}
         onSendMessage={sendMessage}
+        onStopGenerating={stopGenerating}
+        onRateMessage={rateMessage}
         onRetry={retryLastMessage}
         onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
         isConnected={isConnected}

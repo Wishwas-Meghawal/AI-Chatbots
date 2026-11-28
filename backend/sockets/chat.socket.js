@@ -52,6 +52,19 @@ function registerChatSocket(io, socket) {
     }
   });
 
+  // Handle 'chat:stop' to abort active streaming generation (Day 10)
+  socket.on('chat:stop', (data) => {
+    const { conversationId } = data || {};
+    if (conversationId && socket._activeAbortControllers) {
+      const controller = socket._activeAbortControllers.get(conversationId.toString());
+      if (controller) {
+        controller.abort();
+        socket._activeAbortControllers.delete(conversationId.toString());
+        console.log(`[Socket] chat:stop: Aborted stream for conversation ${conversationId}`);
+      }
+    }
+  });
+
   // Main real-time message handler
   socket.on('chat:send', async (data) => {
     const { conversationId, content } = data || {};
@@ -82,12 +95,20 @@ function registerChatSocket(io, socket) {
       });
     }
 
+    // Create and track AbortController for this conversation stream
+    if (!socket._activeAbortControllers) {
+      socket._activeAbortControllers = new Map();
+    }
+    const abortController = new AbortController();
+    socket._activeAbortControllers.set(conversationId.toString(), abortController);
+
     // 3. Delegate to chat.service.js (reusing single source of truth without duplication)
     try {
       await handleStreamingUserMessage({
         user: socket.user,
         conversationId,
         content,
+        signal: abortController.signal,
         onTyping: ({ conversationId, isTyping }) => {
           socket.emit('chat:typing', { conversationId, isTyping });
         },
@@ -97,8 +118,8 @@ function registerChatSocket(io, socket) {
         onRefused: ({ conversationId, message }) => {
           socket.emit('chat:refused', { conversationId, message });
         },
-        onDone: ({ conversationId, messageId, message }) => {
-          socket.emit('chat:done', { conversationId, messageId, message });
+        onDone: ({ conversationId, messageId, message, stopped }) => {
+          socket.emit('chat:done', { conversationId, messageId, message, stopped });
         },
         onError: ({ conversationId, code, message }) => {
           socket.emit('chat:error', { conversationId, code, message });
@@ -106,6 +127,10 @@ function registerChatSocket(io, socket) {
       });
     } catch (err) {
       // Errors already emitted to socket via onError callback
+    } finally {
+      if (socket._activeAbortControllers) {
+        socket._activeAbortControllers.delete(conversationId.toString());
+      }
     }
   });
 }
