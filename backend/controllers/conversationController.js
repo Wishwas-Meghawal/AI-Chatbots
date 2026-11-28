@@ -1,22 +1,40 @@
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
-const { getAiProvider } = require('../services/aiProvider');
+const Bot = require('../models/Bot');
+const { handleUserMessage } = require('../services/chat.service');
 
 /**
- * @desc    Create a new conversation session
+ * @desc    Create a new conversation session (Day 6 - Section 4.4)
  * @route   POST /api/conversations
  * @access  Private (JWT protected)
+ * @body    { botSlug, title? }
  */
 const createConversation = async (req, res, next) => {
   try {
-    const { title, botType } = req.body;
+    const { botSlug, bot: rawBot, botType, title } = req.body;
+    const targetSlug = botSlug || rawBot || (botType === 'coder' ? 'coding-bot' : 'gym-bot');
+
+    let bot = await Bot.findBySlug(targetSlug);
+    if (!bot) {
+      // If specific slug not found, try fallback or return 404
+      bot = await Bot.findOne({ isActive: true });
+      if (!bot) {
+        return res.status(404).json({
+          success: false,
+          error: `Bot not found with slug: ${targetSlug}`,
+        });
+      }
+    }
 
     const conversation = await Conversation.create({
-      userId: req.user._id,
-      title: title && title.trim().length > 0 ? title.trim() : 'New Conversation',
-      botType: botType || 'assistant',
-      lastMessage: '',
+      user: req.user._id,
+      bot: bot._id,
+      title: title && title.trim().length > 0 ? title.trim() : null,
+      lastMessageAt: new Date(),
+      botType: botType || bot.slug.replace(/-bot$/, ''),
     });
+
+    await conversation.populate('bot', 'name slug category avatar');
 
     res.status(201).json({
       success: true,
@@ -29,16 +47,33 @@ const createConversation = async (req, res, next) => {
 };
 
 /**
- * @desc    Get all conversations for the authenticated user
- * @route   GET /api/conversations
+ * @desc    Get conversations for authenticated user, optionally filtered by bot slug (Section 4.4)
+ * @route   GET /api/conversations?bot=slug
  * @access  Private (JWT protected)
  */
 const getConversations = async (req, res, next) => {
   try {
-    const conversations = await Conversation.find({
-      userId: req.user._id,
+    const filter = {
+      $or: [{ user: req.user._id }, { userId: req.user._id }],
       isArchived: false,
-    }).sort({ updatedAt: -1 });
+    };
+
+    if (req.query.bot) {
+      const bot = await Bot.findBySlug(req.query.bot);
+      if (!bot) {
+        return res.status(200).json({
+          success: true,
+          count: 0,
+          data: [],
+        });
+      }
+      filter.bot = bot._id;
+    }
+
+    // Newest first by lastMessageAt
+    const conversations = await Conversation.find(filter)
+      .sort({ lastMessageAt: -1, createdAt: -1 })
+      .populate('bot', 'name slug category avatar');
 
     res.status(200).json({
       success: true,
@@ -51,25 +86,27 @@ const getConversations = async (req, res, next) => {
 };
 
 /**
- * @desc    Get single conversation by ID
+ * @desc    Get single conversation by ID with strict ownership check (return 404 if not owner)
  * @route   GET /api/conversations/:id
  * @access  Private (JWT protected)
  */
 const getConversationById = async (req, res, next) => {
   try {
-    const conversation = await Conversation.findById(req.params.id);
+    const conversation = await Conversation.findById(req.params.id).populate('bot', 'name slug category avatar');
 
     if (!conversation) {
       return res.status(404).json({
         success: false,
-        message: 'Conversation not found',
+        error: 'Conversation not found',
       });
     }
 
-    if (conversation.userId.toString() !== req.user._id.toString()) {
-      return res.status(403).json({
+    const ownerId = conversation.user || conversation.userId;
+    if (!ownerId || ownerId.toString() !== req.user._id.toString()) {
+      // Must return 404, not 403, per Day 6 specification
+      return res.status(404).json({
         success: false,
-        message: 'Not authorized to access this conversation',
+        error: 'Conversation not found',
       });
     }
 
@@ -83,7 +120,47 @@ const getConversationById = async (req, res, next) => {
 };
 
 /**
- * @desc    Delete a conversation and all its messages
+ * @desc    Rename a conversation (PATCH /api/conversations/:id)
+ * @route   PATCH /api/conversations/:id
+ * @access  Private (JWT protected)
+ * @body    { title }
+ */
+const updateConversation = async (req, res, next) => {
+  try {
+    const { title } = req.body;
+    const conversation = await Conversation.findById(req.params.id);
+
+    if (!conversation) {
+      return res.status(404).json({
+        success: false,
+        error: 'Conversation not found',
+      });
+    }
+
+    const ownerId = conversation.user || conversation.userId;
+    if (!ownerId || ownerId.toString() !== req.user._id.toString()) {
+      return res.status(404).json({
+        success: false,
+        error: 'Conversation not found',
+      });
+    }
+
+    conversation.title = title.trim();
+    await conversation.save();
+    await conversation.populate('bot', 'name slug category avatar');
+
+    res.status(200).json({
+      success: true,
+      message: 'Conversation renamed successfully',
+      data: conversation,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Delete conversation AND its messages (DELETE /api/conversations/:id)
  * @route   DELETE /api/conversations/:id
  * @access  Private (JWT protected)
  */
@@ -94,21 +171,23 @@ const deleteConversation = async (req, res, next) => {
     if (!conversation) {
       return res.status(404).json({
         success: false,
-        message: 'Conversation not found',
+        error: 'Conversation not found',
       });
     }
 
-    if (conversation.userId.toString() !== req.user._id.toString()) {
-      return res.status(403).json({
+    const ownerId = conversation.user || conversation.userId;
+    if (!ownerId || ownerId.toString() !== req.user._id.toString()) {
+      return res.status(404).json({
         success: false,
-        message: 'Not authorized to delete this conversation',
+        error: 'Conversation not found',
       });
     }
 
-    // Delete all associated messages first
-    await Message.deleteMany({ conversationId: conversation._id });
+    // Delete conversation AND all its messages
+    await Message.deleteMany({
+      $or: [{ conversation: conversation._id }, { conversationId: conversation._id }],
+    });
 
-    // Delete the conversation
     await conversation.deleteOne();
 
     res.status(200).json({
@@ -121,7 +200,7 @@ const deleteConversation = async (req, res, next) => {
 };
 
 /**
- * @desc    Get all messages for a specific conversation
+ * @desc    Get all messages of one conversation (GET /api/conversations/:id/messages)
  * @route   GET /api/conversations/:id/messages
  * @access  Private (JWT protected)
  */
@@ -132,20 +211,21 @@ const getMessages = async (req, res, next) => {
     if (!conversation) {
       return res.status(404).json({
         success: false,
-        message: 'Conversation not found',
+        error: 'Conversation not found',
       });
     }
 
-    if (conversation.userId.toString() !== req.user._id.toString()) {
-      return res.status(403).json({
+    const ownerId = conversation.user || conversation.userId;
+    if (!ownerId || ownerId.toString() !== req.user._id.toString()) {
+      return res.status(404).json({
         success: false,
-        message: 'Not authorized to view messages in this conversation',
+        error: 'Conversation not found',
       });
     }
 
-    const messages = await Message.find({ conversationId: req.params.id }).sort({
-      createdAt: 1,
-    });
+    const messages = await Message.find({
+      $or: [{ conversation: conversation._id }, { conversationId: conversation._id }],
+    }).sort({ createdAt: 1 });
 
     res.status(200).json({
       success: true,
@@ -158,142 +238,104 @@ const getMessages = async (req, res, next) => {
 };
 
 /**
- * @desc    Store a message into a conversation
+ * @desc    Temporary REST endpoint for sending a message in a conversation (Day 6 - Section 4.5)
  * @route   POST /api/conversations/:id/messages
  * @access  Private (JWT protected)
+ * @body    { content } (or { content, sender } for direct storage)
  */
-const createMessage = async (req, res, next) => {
+const postMessage = async (req, res, next) => {
   try {
-    const { content, sender = 'user', feedback, metadata } = req.body;
+    const { sender, feedback, metadata } = req.body;
+    const content = req.body.content || req.body.message;
 
-    const conversation = await Conversation.findById(req.params.id);
+    // If sender is explicitly passed ('ai' or 'user' direct storage), handle direct storage
+    if (sender) {
+      const conversation = await Conversation.findById(req.params.id);
+      if (!conversation) {
+        return res.status(404).json({ success: false, error: 'Conversation not found' });
+      }
+      const ownerId = conversation.user || conversation.userId;
+      if (!ownerId || ownerId.toString() !== req.user._id.toString()) {
+        return res.status(404).json({ success: false, error: 'Conversation not found' });
+      }
 
-    if (!conversation) {
-      return res.status(404).json({
-        success: false,
-        message: 'Conversation not found',
+      const message = await Message.create({
+        conversation: conversation._id,
+        role: sender === 'ai' ? 'assistant' : 'user',
+        content: content.trim(),
+        status: 'answered',
+        tokensIn: metadata?.tokens || 0,
+        feedback: feedback || {},
+        metadata: metadata || {},
+      });
+
+      conversation.lastMessageAt = new Date();
+      await conversation.save();
+
+      return res.status(201).json({
+        success: true,
+        data: message,
       });
     }
 
-    if (conversation.userId.toString() !== req.user._id.toString()) {
-      return res.status(403).json({
-        success: false,
-        message: 'Not authorized to add messages to this conversation',
-      });
-    }
-
-    const message = await Message.create({
-      conversationId: conversation._id,
-      sender,
-      content: content.trim(),
-      feedback: feedback || {},
-      metadata: {
-        botType: conversation.botType,
-        ...(metadata || {}),
-      },
+    // Day 6 Temporary REST endpoint: runs handleUserMessage and returns the saved assistant message
+    const assistantMessage = await handleUserMessage({
+      user: req.user,
+      conversationId: req.params.id,
+      content,
     });
-
-    // Update conversation's lastMessage and timestamp
-    conversation.lastMessage = content.trim().substring(0, 100);
-    // Auto-update title if it's the first message and title is default
-    if (conversation.title === 'New Conversation' && sender === 'user') {
-      conversation.title = content.trim().substring(0, 35) + (content.length > 35 ? '...' : '');
-    }
-    await conversation.save();
 
     res.status(201).json({
       success: true,
-      data: message,
+      data: assistantMessage,
+      reply: assistantMessage.content,
+      status: assistantMessage.status,
     });
   } catch (error) {
+    if (error.statusCode === 404 || error.message.includes('not found')) {
+      return res.status(404).json({
+        success: false,
+        error: 'Conversation not found',
+      });
+    }
     next(error);
   }
 };
 
 /**
- * @desc    Chat directly within a conversation (stores user query, generates & stores AI reply)
- * @route   POST /api/conversations/:id/chat
- * @access  Private (JWT protected)
+ * Legacy compatibility wrapper for POST /api/conversations/:id/chat
  */
 const chatInConversation = async (req, res, next) => {
   try {
-    const text = req.body.message || req.body.content || req.body.prompt;
-    const { provider: requestedProvider, model, systemPrompt } = req.body;
-
-    const conversation = await Conversation.findById(req.params.id);
-
-    if (!conversation) {
-      return res.status(404).json({
-        success: false,
-        message: 'Conversation not found',
-      });
-    }
-
-    if (conversation.userId.toString() !== req.user._id.toString()) {
-      return res.status(403).json({
-        success: false,
-        message: 'Not authorized to chat in this conversation',
-      });
-    }
-
-    // 1. Save user message
-    const userMessage = await Message.create({
-      conversationId: conversation._id,
-      sender: 'user',
-      content: text.trim(),
-      metadata: { botType: conversation.botType },
+    const content = req.body.message || req.body.content || req.body.prompt;
+    const assistantMessage = await handleUserMessage({
+      user: req.user,
+      conversationId: req.params.id,
+      content,
     });
 
-    // 2. Fetch recent conversation history for memory/context
-    const historyDocs = await Message.find({ conversationId: conversation._id })
-      .sort({ createdAt: 1 })
-      .limit(20);
-
-    const history = historyDocs.map((m) => ({
-      sender: m.sender,
-      content: m.content,
-    }));
-
-    // 3. Generate response using AI provider abstraction
-    const activeProvider = getAiProvider(requestedProvider);
-    const aiResult = await activeProvider.generateResponse({
-      prompt: text.trim(),
-      systemPrompt,
-      conversationHistory: history,
-      botType: conversation.botType,
-      model,
-    });
-
-    // 4. Save AI response
-    const aiMessage = await Message.create({
-      conversationId: conversation._id,
-      sender: 'ai',
-      content: aiResult.content,
-      metadata: {
-        botType: conversation.botType,
-        model: aiResult.model,
-        tokens: aiResult.usage?.totalTokens || 0,
-      },
-    });
-
-    // 5. Update conversation state
-    conversation.lastMessage = aiResult.content.substring(0, 100);
-    if (conversation.title === 'New Conversation') {
-      conversation.title = text.trim().substring(0, 35) + (text.length > 35 ? '...' : '');
-    }
-    await conversation.save();
+    const userMessage = await Message.findOne({
+      $or: [{ conversation: req.params.id }, { conversationId: req.params.id }],
+      role: 'user',
+    }).sort({ createdAt: -1 });
 
     res.status(200).json({
       success: true,
       data: {
         userMessage,
-        aiMessage,
-        provider: aiResult.provider,
-        model: aiResult.model,
-        usage: aiResult.usage,
+        aiMessage: assistantMessage,
+        reply: assistantMessage.content,
+        provider: 'ai',
+        model: 'model',
       },
     });
   } catch (error) {
+    if (error.statusCode === 404 || error.message.includes('not found')) {
+      return res.status(404).json({
+        success: false,
+        error: 'Conversation not found',
+      });
+    }
     next(error);
   }
 };
@@ -302,8 +344,10 @@ module.exports = {
   createConversation,
   getConversations,
   getConversationById,
+  updateConversation,
   deleteConversation,
   getMessages,
-  createMessage,
+  postMessage,
+  createMessage: postMessage, // alias for Day 2 compatibility
   chatInConversation,
 };

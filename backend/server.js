@@ -15,6 +15,7 @@ const { aiProvider } = require('./services/aiProvider');
 // Route files
 const authRoutes = require('./routes/authRoutes');
 const conversationRoutes = require('./routes/conversationRoutes');
+const messageRoutes = require('./routes/messageRoutes');
 const chatRoutes = require('./routes/chatRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 const Bot = require('./models/Bot');
@@ -105,6 +106,7 @@ app.get('/api/health', (req, res) => {
 // Mount Routers
 app.use('/api/auth', authRoutes);
 app.use('/api/conversations', conversationRoutes);
+app.use('/api/messages', messageRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/ai', aiRoutes);
 

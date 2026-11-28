@@ -143,11 +143,54 @@ const validateObjectId = (paramName = 'id') => {
   };
 };
 
+/**
+ * Validate conversation rename payload (PATCH /api/conversations/:id)
+ */
+const validateRenameConversation = (req, res, next) => {
+  const { title } = req.body;
+
+  if (!title || typeof title !== 'string' || title.trim().length === 0) {
+    return res.status(400).json({
+      success: false,
+      error: 'title is required and must be a non-empty string',
+    });
+  }
+
+  if (title.trim().length > 100) {
+    return res.status(400).json({
+      success: false,
+      error: 'title cannot exceed 100 characters',
+    });
+  }
+
+  req.body.title = title.trim();
+  next();
+};
+
+/**
+ * Validate message rating payload (PATCH /api/messages/:id/rating)
+ * Rating must be 'up', 'down', or null
+ */
+const validateRatingBody = (req, res, next) => {
+  const { rating } = req.body;
+
+  if (rating !== 'up' && rating !== 'down' && rating !== null) {
+    return res.status(400).json({
+      success: false,
+      error: "Rating must be 'up', 'down', or null",
+    });
+  }
+
+  next();
+};
+
 module.exports = {
   validateRegister,
   validateLogin,
   validateMessage,
   validateChatQuery,
   validateAiTestBody,
+  validateRenameConversation,
+  validateRatingBody,
   validateObjectId,
 };

@@ -9,6 +9,7 @@
     "test:backend": "npm --prefix backend test",
     "test:day3": "npm --prefix backend run test:day3",
     "test:day4": "npm --prefix backend run test:day4",
-    "test:guard": "npm --prefix backend run test:guard"
+    "test:guard": "npm --prefix backend run test:guard",
+    "test:day6": "npm --prefix backend run test:day6"
   }
 }
