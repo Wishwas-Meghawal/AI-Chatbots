@@ -16,13 +16,17 @@ const { aiProvider } = require('./services/aiProvider');
 const authRoutes = require('./routes/authRoutes');
 const conversationRoutes = require('./routes/conversationRoutes');
 const chatRoutes = require('./routes/chatRoutes');
+const aiRoutes = require('./routes/aiRoutes');
+const Bot = require('./models/Bot');
 
 // Initialize express app and HTTP server
 const app = express();
 const server = http.createServer(app);
 
 // Connect to Database
-connectDB();
+connectDB().then(() => {
+  Bot.seedDefaultBots().catch((err) => console.warn('[Bot Seed] Skipped:', err.message));
+});
 
 // CORS setup
 const clientOrigin = process.env.CLIENT_URL || 'http://localhost:3000';
@@ -102,6 +106,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/ai', aiRoutes);
 
 // 404 Route Not Found handler
 app.use((req, res, next) => {

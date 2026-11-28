@@ -94,6 +94,40 @@ const validateChatQuery = (req, res, next) => {
 };
 
 /**
+ * Validate AI Test endpoint payload (Day 4 Plan)
+ * Caps message length with MAX_INPUT_CHARS and validates presence of botSlug and message
+ */
+const validateAiTestBody = (req, res, next) => {
+  const { botSlug, message } = req.body;
+  const maxChars = parseInt(process.env.MAX_INPUT_CHARS, 10) || 2000;
+
+  if (!botSlug || typeof botSlug !== 'string' || botSlug.trim().length === 0) {
+    return res.status(400).json({
+      success: false,
+      error: 'botSlug is required and must be a non-empty string',
+    });
+  }
+
+  if (!message || typeof message !== 'string' || message.trim().length === 0) {
+    return res.status(400).json({
+      success: false,
+      error: 'message is required and must be a non-empty string',
+    });
+  }
+
+  if (message.length > maxChars) {
+    return res.status(400).json({
+      success: false,
+      error: `Message exceeds maximum allowed length of ${maxChars} characters (provided: ${message.length})`,
+    });
+  }
+
+  req.body.botSlug = botSlug.trim();
+  req.body.message = message.trim();
+  next();
+};
+
+/**
  * Validate MongoDB ObjectId in request parameters
  */
 const validateObjectId = (paramName = 'id') => {
@@ -114,5 +148,6 @@ module.exports = {
   validateLogin,
   validateMessage,
   validateChatQuery,
+  validateAiTestBody,
   validateObjectId,
 };

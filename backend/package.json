@@ -7,7 +7,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "node test/api.test.js",
-    "test:day3": "node test/day3.test.js"
+    "test:day3": "node test/day3.test.js",
+    "test:day4": "node test/day4.test.js"
   },
   "keywords": [
     "chat",
