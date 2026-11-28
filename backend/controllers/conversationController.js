@@ -1,5 +1,6 @@
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
+const { getAiProvider } = require('../services/aiProvider');
 
 /**
  * @desc    Create a new conversation session
@@ -209,6 +210,94 @@ const createMessage = async (req, res, next) => {
   }
 };
 
+/**
+ * @desc    Chat directly within a conversation (stores user query, generates & stores AI reply)
+ * @route   POST /api/conversations/:id/chat
+ * @access  Private (JWT protected)
+ */
+const chatInConversation = async (req, res, next) => {
+  try {
+    const text = req.body.message || req.body.content || req.body.prompt;
+    const { provider: requestedProvider, model, systemPrompt } = req.body;
+
+    const conversation = await Conversation.findById(req.params.id);
+
+    if (!conversation) {
+      return res.status(404).json({
+        success: false,
+        message: 'Conversation not found',
+      });
+    }
+
+    if (conversation.userId.toString() !== req.user._id.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: 'Not authorized to chat in this conversation',
+      });
+    }
+
+    // 1. Save user message
+    const userMessage = await Message.create({
+      conversationId: conversation._id,
+      sender: 'user',
+      content: text.trim(),
+      metadata: { botType: conversation.botType },
+    });
+
+    // 2. Fetch recent conversation history for memory/context
+    const historyDocs = await Message.find({ conversationId: conversation._id })
+      .sort({ createdAt: 1 })
+      .limit(20);
+
+    const history = historyDocs.map((m) => ({
+      sender: m.sender,
+      content: m.content,
+    }));
+
+    // 3. Generate response using AI provider abstraction
+    const activeProvider = getAiProvider(requestedProvider);
+    const aiResult = await activeProvider.generateResponse({
+      prompt: text.trim(),
+      systemPrompt,
+      conversationHistory: history,
+      botType: conversation.botType,
+      model,
+    });
+
+    // 4. Save AI response
+    const aiMessage = await Message.create({
+      conversationId: conversation._id,
+      sender: 'ai',
+      content: aiResult.content,
+      metadata: {
+        botType: conversation.botType,
+        model: aiResult.model,
+        tokens: aiResult.usage?.totalTokens || 0,
+      },
+    });
+
+    // 5. Update conversation state
+    conversation.lastMessage = aiResult.content.substring(0, 100);
+    if (conversation.title === 'New Conversation') {
+      conversation.title = text.trim().substring(0, 35) + (text.length > 35 ? '...' : '');
+    }
+    await conversation.save();
+
+    res.status(200).json({
+      success: true,
+      data: {
+        userMessage,
+        aiMessage,
+        provider: aiResult.provider,
+        model: aiResult.model,
+        usage: aiResult.usage,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   createConversation,
   getConversations,
@@ -216,4 +305,5 @@ module.exports = {
   deleteConversation,
   getMessages,
   createMessage,
+  chatInConversation,
 };

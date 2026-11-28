@@ -15,6 +15,7 @@ const { aiProvider } = require('./services/aiProvider');
 // Route files
 const authRoutes = require('./routes/authRoutes');
 const conversationRoutes = require('./routes/conversationRoutes');
+const chatRoutes = require('./routes/chatRoutes');
 
 // Initialize express app and HTTP server
 const app = express();
@@ -79,6 +80,7 @@ app.get('/', (req, res) => {
       health: '/api/health',
       auth: '/api/auth',
       conversations: '/api/conversations',
+      chat: '/api/chat',
     },
   });
 });
@@ -99,6 +101,7 @@ app.get('/api/health', (req, res) => {
 // Mount Routers
 app.use('/api/auth', authRoutes);
 app.use('/api/conversations', conversationRoutes);
+app.use('/api/chat', chatRoutes);
 
 // 404 Route Not Found handler
 app.use((req, res, next) => {

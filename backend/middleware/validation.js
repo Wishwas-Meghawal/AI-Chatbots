@@ -63,7 +63,7 @@ const validateLogin = (req, res, next) => {
  * Validate message creation payload
  */
 const validateMessage = (req, res, next) => {
-  const { content } = req.body;
+  const content = req.body.content || req.body.message || req.body.prompt;
 
   if (!content || typeof content !== 'string' || content.trim().length === 0) {
     return res.status(400).json({
@@ -72,6 +72,24 @@ const validateMessage = (req, res, next) => {
     });
   }
 
+  req.body.content = content.trim();
+  next();
+};
+
+/**
+ * Validate chat query payload for AI completion
+ */
+const validateChatQuery = (req, res, next) => {
+  const text = req.body.message || req.body.prompt || req.body.content;
+
+  if (!text || typeof text !== 'string' || text.trim().length === 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Please provide a non-empty query (e.g. { "message": "your query" })',
+    });
+  }
+
+  req.body.message = text.trim();
   next();
 };
 
@@ -95,5 +113,6 @@ module.exports = {
   validateRegister,
   validateLogin,
   validateMessage,
+  validateChatQuery,
   validateObjectId,
 };

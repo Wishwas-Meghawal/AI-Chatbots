@@ -7,9 +7,10 @@ const {
   deleteConversation,
   getMessages,
   createMessage,
+  chatInConversation,
 } = require('../controllers/conversationController');
 const { protect } = require('../middleware/auth');
-const { validateMessage, validateObjectId } = require('../middleware/validation');
+const { validateMessage, validateChatQuery, validateObjectId } = require('../middleware/validation');
 
 // All conversation routes are protected by JWT
 router.use(protect);
@@ -28,5 +29,9 @@ router.route('/:id')
 router.route('/:id/messages')
   .get(validateObjectId('id'), getMessages)
   .post(validateObjectId('id'), validateMessage, createMessage);
+
+// Conversation AI Chat endpoint (stores query, calls AI, returns & stores AI reply)
+router.route('/:id/chat')
+  .post(validateObjectId('id'), validateChatQuery, chatInConversation);
 
 module.exports = router;
