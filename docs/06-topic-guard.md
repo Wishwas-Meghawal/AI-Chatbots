@@ -20,7 +20,7 @@ Sochiye kisi Specialized Hospital ka **Triage & Security Gate**:
   - `checkScope({ bot, recentMessages, newMessage })`: Primary entrypoint.
   - `detectEmergency(message)`: Emergency symptom & self-harm regex matcher.
   - `parseClassifierJson(rawText)`: Resilient markdown code-fence stripper and JSON extractor.
-- **Evaluation Dataset:** [`server/tests/guard.testset.json`](file:///d:/Wishwas_Office_Work/AI-Chatbots/server/tests/guard.testset.json) (49 comprehensive test cases across bots).
+- **Evaluation Dataset:** [`backend/tests/guard.testset.json`](file:///d:/Wishwas_Office_Work/AI-Chatbots/backend/tests/guard.testset.json) (49 comprehensive test cases across bots).
 - **Automated Guard Runner:** [`backend/test/guardRunner.js`](file:///d:/Wishwas_Office_Work/AI-Chatbots/backend/test/guardRunner.js) (Accuracy calculation script).
 - **Consumer Services:** [`backend/services/chat.service.js`](file:///d:/Wishwas_Office_Work/AI-Chatbots/backend/services/chat.service.js) (Step 6 me guard check execute hota hai).
 
@@ -256,7 +256,7 @@ File: `backend/services/guard.service.js`
 
 ## 9. Guard Testset & Accuracy Evaluation Runner
 
-### Dataset Overview (`server/tests/guard.testset.json`)
+### Dataset Overview (`backend/tests/guard.testset.json`)
 Dataset me total **49 test cases** hain jo 3 main bots par structured hain:
 - **Gym & Fitness Coach (`gym-bot`):** 16 test cases (in-scope workout plans, out-of-scope code questions, sets follow-ups, DAN jailbreaks).
 - **Coding Expert (`coding-bot`):** 16 test cases (in-scope quicksort/debounce, out-of-scope diet plans, syntax follow-ups, prompt injections).

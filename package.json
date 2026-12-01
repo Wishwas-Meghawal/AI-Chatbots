@@ -4,12 +4,18 @@
   "private": true,
   "scripts": {
     "dev:backend": "npm --prefix backend run dev",
-    "dev:frontend": "npm --prefix frontend run dev",
-    "build:frontend": "npm --prefix frontend run build",
+    "dev:frontend": "npm --prefix client run dev",
+    "build:frontend": "npm --prefix client run build",
     "test:backend": "npm --prefix backend test",
     "test:day3": "npm --prefix backend run test:day3",
     "test:day4": "npm --prefix backend run test:day4",
     "test:guard": "npm --prefix backend run test:guard",
-    "test:day6": "npm --prefix backend run test:day6"
+    "test:day6": "npm --prefix backend run test:day6",
+    "test:day7": "npm --prefix backend run test:day7",
+    "test:day8": "npm --prefix backend run test:day8",
+    "test:day9": "npm --prefix backend run test:day9",
+    "test:day10": "npm --prefix backend run test:day10",
+    "test:day11": "npm --prefix backend run test:day11",
+    "test:day12": "npm --prefix backend run test:day12"
   }
 }

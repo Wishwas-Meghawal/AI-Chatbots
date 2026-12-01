@@ -19,7 +19,7 @@ Sochiye ek **Automobile Crash-Test Simulation Lab**:
   - Unified runner for all API, auth, conversation, message, and admin test suites.
 - **Topic Guard Evaluation Runner:** [`backend/test/guardRunner.js`](file:///d:/Wishwas_Office_Work/AI-Chatbots/backend/test/guardRunner.js)
   - 49-case dataset accuracy evaluator.
-- **Guard Benchmark Testset:** [`server/tests/guard.testset.json`](file:///d:/Wishwas_Office_Work/AI-Chatbots/server/tests/guard.testset.json)
+- **Guard Benchmark Testset:** [`backend/tests/guard.testset.json`](file:///d:/Wishwas_Office_Work/AI-Chatbots/backend/tests/guard.testset.json)
   - Edge cases, follow-ups, prompt injections, and emergency symptoms.
 - **Day-by-Day Milestone Test Suites:**
   - `backend/test/day3.test.js` (Auth & Persona routes)
@@ -51,7 +51,7 @@ External LLM APIs (OpenAI/Anthropic) testing ke liye unviable hoti hain:
 Real-time features ko test karne ke liye `socket.io-client` use karke programmatic client sockets create kiye. Handshake token passing, `chat:send` emission, aur `chat:token` chunk accumulation ko asynchronous Promises me wrap karke verify kiya.
 
 ### Step 4: Build Topic Guard Accuracy Benchmark
-Safety filters ko validate karne ke liye `server/tests/guard.testset.json` me 49 structured cases create kiye. `guardRunner.js` test cases ko iterate karta hai, `checkScope()` run karta hai, expected vs actual match karta hai, aur per-bot percentage print karta hai.
+Safety filters ko validate karne ke liye `backend/tests/guard.testset.json` me 49 structured cases create kiye. `guardRunner.js` test cases ko iterate karta hai, `checkScope()` run karta hai, expected vs actual match karta hai, aur per-bot percentage print karta hai.
 
 ---
 

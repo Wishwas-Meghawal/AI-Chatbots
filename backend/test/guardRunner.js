@@ -1,6 +1,6 @@
 /**
  * Topic Guard Test Runner (Day 5 - Section 5.3)
- * Runs tests from server/tests/guard.testset.json
+ * Runs tests from backend/tests/guard.testset.json
  * Evaluates: in-scope, out-of-scope, follow-ups, jailbreak attempts, and emergency symptoms.
  * Prints accuracy per bot and lists every failed case.
  */
@@ -115,7 +115,7 @@ async function runGuardEvaluation() {
   console.log('====================================================\n');
 
   // Load testset
-  const testsetPath = path.resolve(__dirname, '../../server/tests/guard.testset.json');
+  const testsetPath = path.resolve(__dirname, '../tests/guard.testset.json');
   if (!fs.existsSync(testsetPath)) {
     console.error(`Error: Testset not found at ${testsetPath}`);
     process.exit(1);

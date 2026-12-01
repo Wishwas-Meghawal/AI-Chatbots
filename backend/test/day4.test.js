@@ -235,11 +235,11 @@ async function runDay4Tests() {
     assert(timeoutErr.statusCode === 504, 'Timeout error mapped to HTTP 504');
     assert(timeoutErr.message.includes('timed out'), 'Timeout message is clean and user-friendly');
 
-    // TEST 11: Re-export from server/src/services/aiProvider.js
-    console.log('\n--- Test Suite 10: server/src/services/aiProvider.js Compatibility ---');
-    const serverPathProvider = require('../../server/src/services/aiProvider');
-    assert(typeof serverPathProvider.chat === 'function', 'server/src/services/aiProvider.js exports chat()');
-    assert(typeof serverPathProvider.streamChat === 'function', 'server/src/services/aiProvider.js exports streamChat()');
+    // TEST 11: Service Export Completeness Check
+    console.log('\n--- Test Suite 10: aiProvider Service Export Check ---');
+    const directProvider = require('../services/aiProvider');
+    assert(typeof directProvider.chat === 'function', 'services/aiProvider.js exports chat()');
+    assert(typeof directProvider.streamChat === 'function', 'services/aiProvider.js exports streamChat()');
 
   } catch (err) {
     console.error('Day 4 test suite exception:', err);
