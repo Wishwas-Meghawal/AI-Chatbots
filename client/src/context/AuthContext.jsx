@@ -1,90 +1,139 @@
-import { createContext, useState, useEffect, useCallback } from 'react';
-import api, { setAccessToken, setAuthFailedHandler } from '../services/api';
+import { createContext, useCallback, useEffect, useMemo, useReducer } from "react";
+import authApi from "@/services/authApi";
+import { getAccessToken, setAccessToken, setUnauthorizedHandler } from "@/services/http";
 
 export const AuthContext = createContext(null);
 
-export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [token, setToken] = useState(null);
-  const [loading, setLoading] = useState(true);
+const initialState = {
+  status: "loading",
+  user: null,
+  token: null,
+};
 
-  // Logout function
-  const logout = useCallback(async () => {
-    try {
-      await api.post('/auth/logout');
-    } catch (e) {
-      // Ignore network errors on logout
-    } finally {
-      setAccessToken(null);
-      setToken(null);
-      setUser(null);
-    }
-  }, []);
+function authReducer(state, action) {
+  switch (action.type) {
+    case "HYDRATE":
+    case "LOGIN_SUCCESS":
+      return {
+        status: "authenticated",
+        user: action.payload.user,
+        token: action.payload.token,
+      };
+    case "UPDATE_USER":
+      return {
+        ...state,
+        user: action.payload ? { ...state.user, ...action.payload } : state.user,
+      };
+    case "LOGOUT":
+      return {
+        status: "unauthenticated",
+        user: null,
+        token: null,
+      };
+    default:
+      return state;
+  }
+}
 
-  // Hook up api.js refresh failure callback to log user out
+export function AuthProvider({ children }) {
+  const [state, dispatch] = useReducer(authReducer, initialState);
+
   useEffect(() => {
-    setAuthFailedHandler(() => {
+    setUnauthorizedHandler(() => {
       setAccessToken(null);
-      setToken(null);
-      setUser(null);
+      dispatch({ type: "LOGOUT" });
     });
   }, []);
 
-  // Silent refresh on initial page load so user stays logged in after refresh
+  // Hydrate via HTTP-only refresh cookie on boot; verify with /auth/me if token exists
   useEffect(() => {
-    const trySilentRefresh = async () => {
+    let active = true;
+    const hydrate = async () => {
       try {
-        const res = await api.post('/auth/refresh');
-        const accessToken = res.data.accessToken || res.data.token;
-        setAccessToken(accessToken);
-        setToken(accessToken);
-        setUser(res.data.user);
-      } catch (err) {
-        // Not logged in or expired refresh token
-        setAccessToken(null);
-        setToken(null);
-        setUser(null);
-      } finally {
-        setLoading(false);
+        const res = await authApi.refresh();
+        const token = res?.accessToken || res?.token;
+        let user = res?.user;
+        if (token) {
+          setAccessToken(token);
+          if (!user) {
+            const meRes = await authApi.me();
+            user = meRes?.user || meRes;
+          }
+        }
+        if (active && token && user) {
+          dispatch({ type: "HYDRATE", payload: { user, token } });
+          return;
+        }
+      } catch {
+        // Fallback: if an in-memory token was already seeded, verify /auth/me
+        if (getAccessToken()) {
+          try {
+            const meRes = await authApi.me();
+            if (active && meRes?.user) {
+              dispatch({ type: "HYDRATE", payload: { user: meRes.user, token: getAccessToken() } });
+              return;
+            }
+          } catch {
+            // Fall through to unauthenticated
+          }
+        }
       }
+      setAccessToken(null);
+      if (active) dispatch({ type: "LOGOUT" });
     };
 
-    trySilentRefresh();
+    hydrate();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // Login handler
-  const login = async ({ email, password }) => {
-    const res = await api.post('/auth/login', { email, password });
-    const accessToken = res.data.accessToken || res.data.token;
-    setAccessToken(accessToken);
-    setToken(accessToken);
-    setUser(res.data.user);
-    return res.data;
-  };
+  const login = useCallback(async ({ email, password }) => {
+    const res = await authApi.login({ email, password });
+    const token = res?.accessToken || res?.token;
+    setAccessToken(token);
+    dispatch({ type: "LOGIN_SUCCESS", payload: { user: res.user, token } });
+    return res;
+  }, []);
 
-  // Signup handler
-  const signup = async ({ name, email, password }) => {
-    const res = await api.post('/auth/register', { name, email, password });
-    const accessToken = res.data.accessToken || res.data.token;
-    setAccessToken(accessToken);
-    setToken(accessToken);
-    setUser(res.data.user);
-    return res.data;
-  };
+  const signup = useCallback(async ({ name, email, password, preferences }) => {
+    const res = await authApi.register({ name, email, password, preferences });
+    const token = res?.accessToken || res?.token;
+    setAccessToken(token);
+    dispatch({ type: "LOGIN_SUCCESS", payload: { user: res.user, token } });
+    return res;
+  }, []);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        accessToken: token,
-        loading,
-        login,
-        signup,
-        logout,
-        isAuthenticated: Boolean(user),
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const logout = useCallback(async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // Clear local session regardless of network failure
+    } finally {
+      setAccessToken(null);
+      dispatch({ type: "LOGOUT" });
+    }
+  }, []);
+
+  const updateUser = useCallback((partial) => {
+    dispatch({ type: "UPDATE_USER", payload: partial });
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      status: state.status,
+      user: state.user,
+      token: state.token,
+      accessToken: state.token,
+      loading: state.status === "loading",
+      isAuthenticated: state.status === "authenticated",
+      login,
+      signup,
+      logout,
+      updateUser,
+    }),
+    [state.status, state.user, state.token, login, signup, logout, updateUser]
   );
-};
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}

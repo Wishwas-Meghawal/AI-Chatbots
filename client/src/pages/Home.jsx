@@ -1,119 +1,167 @@
-import { useState, useEffect, useCallback } from 'react';
-import { botService } from '../services/botService';
-import BotCard from '../components/BotCard';
-import SkeletonCard from '../components/SkeletonCard';
-import { Sparkles, AlertTriangle, RefreshCw, Layers } from 'lucide-react';
+import { Link } from "react-router-dom";
+import { motion, useReducedMotion } from "framer-motion";
+import { AlertTriangle, ArrowRight, CheckCircle2, Layers, Lock, ShieldCheck } from "lucide-react";
+import { useBots } from "@/hooks/useConversations";
+import { Button } from "@/components/ui/Button";
+import { Chip } from "@/components/ui/Chip";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { BotCard } from "@/components/chat/BotCard";
+import { CardGrid } from "@/components/chat/CardGrid";
+
+const steps = [
+  {
+    step: "01",
+    title: "Pick a domain specialist",
+    desc: "Choose Gym, Coding, Health, or Creative. Each assistant carries a distinct system prompt and topic perimeter.",
+    icon: Layers,
+  },
+  {
+    step: "02",
+    title: "Pre-flight topic guardrail",
+    desc: "Incoming prompts are checked against the bot's allowed topics and emergency rules before generation starts.",
+    icon: ShieldCheck,
+  },
+  {
+    step: "03",
+    title: "Streamed & scoped replies",
+    desc: "On-topic questions stream token-by-token over Socket.io; off-topic requests are cleanly refused with a redirect.",
+    icon: Lock,
+  },
+];
 
 export default function Home() {
-  const [bots, setBots] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  const fetchBots = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const response = await botService.getBots();
-      // Handle both { success: true, data: [...] } and direct array
-      const botList = Array.isArray(response)
-        ? response
-        : response?.data || response?.bots || [];
-      setBots(botList);
-    } catch (err) {
-      const msg =
-        err.response?.data?.message ||
-        err.message ||
-        'Unable to load AI agents from the server.';
-      setError(msg);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchBots();
-  }, [fetchBots]);
+  const { data: bots = [], isLoading, error, refetch } = useBots();
+  const prefersReduced = useReducedMotion();
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
-      {/* Hero Section */}
-      <div className="text-center max-w-3xl mx-auto mb-14 sm:mb-20">
-        <div className="inline-flex items-center space-x-2 px-3 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold tracking-wide uppercase mb-6 shadow-inner">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Intelligent Domain Specialists</span>
-        </div>
-        <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
-          Talk with Specialized{' '}
-          <span className="bg-gradient-to-r from-indigo-500 via-violet-500 to-pink-500 dark:from-indigo-400 dark:via-violet-400 dark:to-pink-400 bg-clip-text text-transparent">
-            AI Personas
-          </span>
-        </h1>
-        <p className="mt-5 text-base sm:text-lg text-slate-600 dark:text-slate-400 leading-relaxed max-w-2xl mx-auto">
-          Choose a tailored bot with specialized system prompts, topic-guard enforcement,
-          and domain expertise. From gym coaching to clean code generation and health guidance.
-        </p>
-      </div>
+    <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:py-24 space-y-20">
+      {/* Asymmetric Display Hero */}
+      <section aria-labelledby="hero-heading" className="grid grid-cols-1 items-end gap-10 lg:grid-cols-12">
+        <div className="lg:col-span-8 space-y-6">
+          <Chip variant="accent">Domain-Guarded Multi-Bot System</Chip>
 
-      {/* Bot Cards Section */}
-      <div className="space-y-6">
-        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800/80 pb-4">
-          <div className="flex items-center space-x-2 text-slate-800 dark:text-slate-200">
-            <Layers className="w-5 h-5 text-indigo-500 dark:text-indigo-400" />
-            <h2 className="text-lg font-bold">Available Bots</h2>
-            {!loading && (
-              <span className="ml-2 px-2 py-0.5 text-xs rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700/60">
-                {bots.length}
-              </span>
-            )}
+          <h1
+            id="hero-heading"
+            className="font-display text-4xl font-semibold tracking-tight text-fg sm:text-5xl lg:text-6xl"
+          >
+            Focused AI specialists that{" "}
+            <span className="text-accent">stay in scope.</span>
+          </h1>
+
+          <p className="max-w-2xl text-base text-fg-muted sm:text-lg leading-relaxed">
+            General assistants drift. Pick a dedicated specialist for strength training, production code, preventative health, or narrative craft—backed by strict topic classification and live WebSocket streaming.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <Button asChild size="lg" rightIcon={<ArrowRight strokeWidth={1.5} />}>
+              <Link to="/chat">Open Workspace</Link>
+            </Button>
+            <Button asChild variant="secondary" size="lg">
+              <a href="#specialists">Browse specialists</a>
+            </Button>
           </div>
         </div>
 
-        {/* Error State with Retry Button */}
-        {error && (
-          <div className="p-8 rounded-2xl bg-red-950/20 border border-red-500/30 text-center max-w-lg mx-auto space-y-4">
-            <div className="w-12 h-12 mx-auto rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400">
-              <AlertTriangle className="w-6 h-6" />
-            </div>
-            <div>
-              <h3 className="text-base font-semibold text-red-300">Connection Error</h3>
-              <p className="mt-1 text-sm text-red-400/90">{error}</p>
-            </div>
-            <button
-              onClick={fetchBots}
-              className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-semibold bg-red-600 hover:bg-red-500 text-white transition-all shadow-md shadow-red-600/20"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Retry loading</span>
-            </button>
+        {/* Minimal Guardrail Contract Card */}
+        <aside
+          aria-label="Guardrail summary"
+          className="lg:col-span-4 rounded-lg border border-border bg-surface p-5 space-y-3"
+        >
+          <p className="text-xs font-semibold uppercase tracking-wider text-fg-subtle">
+            Strict Scope Policy
+          </p>
+          <p className="text-sm text-fg leading-relaxed">
+            Ask a Gym bot for Python code and it refuses politely instead of hallucinating. Every persona guards its boundary.
+          </p>
+          <div className="flex items-center gap-2 border-t border-border pt-3 text-xs text-fg-muted">
+            <CheckCircle2 className="size-4 text-success shrink-0" strokeWidth={1.5} aria-hidden="true" />
+            <span>Emergency symptoms automatically surface crisis hotlines.</span>
           </div>
-        )}
+        </aside>
+      </section>
 
-        {/* Loading Skeletons */}
-        {loading && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            <SkeletonCard />
-            <SkeletonCard />
-            <SkeletonCard />
+      {/* Specialists Grid */}
+      <section id="specialists" aria-labelledby="specialists-heading" className="space-y-6">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
+          <div>
+            <h2 id="specialists-heading" className="font-display text-2xl font-semibold tracking-tight text-fg">
+              Available Specialists
+            </h2>
+            <p className="mt-1 text-sm text-fg-muted">
+              Select an assistant to open its scoped conversation workspace.
+            </p>
           </div>
-        )}
+          {!isLoading && !error && (
+            <Chip variant="neutral">{bots.length} active</Chip>
+          )}
+        </div>
 
-        {/* Bots Grid */}
-        {!loading && !error && bots.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {bots.map((bot) => (
-              <BotCard key={bot._id || bot.slug} bot={bot} />
+        {error ? (
+          <EmptyState
+            icon={<AlertTriangle className="text-danger" strokeWidth={1.5} />}
+            title="Unable to load specialists"
+            description={error.message || "Could not reach the backend API."}
+            actionLabel="Retry loading"
+            onAction={() => refetch()}
+          />
+        ) : isLoading ? (
+          <CardGrid columnsClassName="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => (
+              <BotCard key={i} loading />
             ))}
-          </div>
+          </CardGrid>
+        ) : (
+          <CardGrid
+            items={bots}
+            columnsClassName="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
+            emptyTitle="No active bots configured"
+            emptyDescription="Seed default bots on the server or enable a bot in Admin Analytics."
+            renderItem={(bot, idx) => (
+              <motion.div
+                initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={
+                  prefersReduced
+                    ? undefined
+                    : { duration: 0.25, delay: idx * 0.06, ease: [0.2, 0.8, 0.2, 1] }
+                }
+                className="flex flex-col flex-1"
+              >
+                <BotCard bot={bot} className="flex-1" />
+                <div className="mt-2 px-1">
+                  <Link
+                    to={`/bots/${bot.slug}`}
+                    className="text-xs text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                  >
+                    View topic scope & rules
+                  </Link>
+                </div>
+              </motion.div>
+            )}
+          />
         )}
+      </section>
 
-        {/* Empty State */}
-        {!loading && !error && bots.length === 0 && (
-          <div className="text-center py-16 px-4 bg-slate-900/30 rounded-2xl border border-slate-800">
-            <p className="text-slate-400 text-sm">No active bots found in database.</p>
-            <p className="text-xs text-slate-500 mt-1">Make sure the backend is seeded and running.</p>
-          </div>
-        )}
-      </div>
+      {/* How It Works */}
+      <section aria-labelledby="how-heading" className="space-y-6">
+        <div className="border-b border-border pb-4">
+          <h2 id="how-heading" className="font-display text-2xl font-semibold tracking-tight text-fg">
+            How it works
+          </h2>
+        </div>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+          {steps.map(({ step, title, desc, icon: StepIcon }) => (
+            <div key={step} className="rounded-lg border border-border bg-surface p-6 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-xs font-semibold text-accent">{step}</span>
+                <StepIcon className="size-5 text-fg-muted" strokeWidth={1.5} aria-hidden="true" />
+              </div>
+              <h3 className="font-display text-lg font-semibold text-fg">{title}</h3>
+              <p className="text-sm text-fg-muted leading-relaxed">{desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

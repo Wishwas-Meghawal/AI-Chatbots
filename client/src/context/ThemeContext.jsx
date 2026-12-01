@@ -1,52 +1,54 @@
-import { createContext, useState, useEffect, useCallback } from 'react';
-import api from '../services/api';
-import { useAuth } from '../hooks/useAuth';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import authApi from "@/services/authApi";
+import { AuthContext } from "@/context/AuthContext";
 
 export const ThemeContext = createContext(null);
 
-export const ThemeProvider = ({ children }) => {
-  const { user } = useAuth();
+function resolveInitialTheme() {
+  if (typeof window === "undefined") return "dark";
+  const saved = localStorage.getItem("theme");
+  if (saved === "light" || saved === "dark") return saved;
+  if (window.matchMedia?.("(prefers-color-scheme: light)")?.matches) {
+    return "light";
+  }
+  return "dark";
+}
 
-  // Initialize theme from localStorage, or user preferences, or default to dark
-  const [theme, setThemeState] = useState(() => {
-    const saved = localStorage.getItem('theme');
-    if (saved === 'dark' || saved === 'light') {
-      return saved;
-    }
-    return 'dark';
-  });
+export function ThemeProvider({ children }) {
+  const auth = useContext(AuthContext);
+  const user = auth?.user;
 
-  // Apply theme to document.documentElement
+  const [theme, setThemeState] = useState(resolveInitialTheme);
+
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-      root.classList.remove('light');
+    root.setAttribute("data-theme", theme);
+    if (theme === "dark") {
+      root.classList.add("dark");
+      root.classList.remove("light");
     } else {
-      root.classList.remove('dark');
-      root.classList.add('light');
+      root.classList.remove("dark");
+      root.classList.add("light");
     }
-    localStorage.setItem('theme', theme);
+    localStorage.setItem("theme", theme);
   }, [theme]);
 
-  // Sync with user's saved preferences on login
   useEffect(() => {
-    if (user?.preferences?.theme && (user.preferences.theme === 'dark' || user.preferences.theme === 'light')) {
-      setThemeState(user.preferences.theme);
+    const prefTheme = user?.preferences?.theme;
+    if (prefTheme === "dark" || prefTheme === "light") {
+      setThemeState(prefTheme);
     }
-  }, [user]);
+  }, [user?.preferences?.theme]);
 
   const setTheme = useCallback(
-    async (newTheme) => {
-      if (newTheme !== 'dark' && newTheme !== 'light') return;
-      setThemeState(newTheme);
-
-      // Persist to user preference on backend if logged in
+    async (nextTheme) => {
+      if (nextTheme !== "dark" && nextTheme !== "light") return;
+      setThemeState(nextTheme);
       if (user) {
         try {
-          await api.patch('/auth/preferences', { theme: newTheme });
-        } catch (e) {
-          // Ignore offline / network preference sync errors
+          await authApi.updatePreferences({ theme: nextTheme });
+        } catch {
+          // Non-blocking preference sync
         }
       }
     },
@@ -54,22 +56,18 @@ export const ThemeProvider = ({ children }) => {
   );
 
   const toggleTheme = useCallback(() => {
-    const nextTheme = theme === 'dark' ? 'light' : 'dark';
-    setTheme(nextTheme);
+    setTheme(theme === "dark" ? "light" : "dark");
   }, [theme, setTheme]);
 
-  return (
-    <ThemeContext.Provider
-      value={{
-        theme,
-        isDark: theme === 'dark',
-        setTheme,
-        toggleTheme,
-      }}
-    >
-      {children}
-    </ThemeContext.Provider>
+  const value = useMemo(
+    () => ({
+      theme,
+      isDark: theme === "dark",
+      setTheme,
+      toggleTheme,
+    }),
+    [theme, setTheme, toggleTheme]
   );
-};
 
-export default ThemeProvider;
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}

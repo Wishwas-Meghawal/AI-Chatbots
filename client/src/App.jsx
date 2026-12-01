@@ -1,61 +1,78 @@
-import { Routes, Route, useLocation } from 'react-router-dom';
-import Navbar from './components/Navbar';
-import ProtectedRoute from './components/ProtectedRoute';
-import Home from './pages/Home';
-import Login from './pages/Login';
-import Signup from './pages/Signup';
-import ChatPage from './pages/ChatPage';
-import Admin from './pages/Admin';
-import NotFound from './pages/NotFound';
+import { lazy, Suspense } from "react";
+import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AuthProvider } from "@/context/AuthContext";
+import { ThemeProvider } from "@/context/ThemeContext";
+import { ChatProvider } from "@/context/ChatContext";
+import { TooltipProvider } from "@/components/ui/Tooltip";
+import { ToastProvider } from "@/components/ui/Toast";
+import { AppShell } from "@/components/layout/AppShell";
+import { PageSkeleton } from "@/components/layout/PageSkeleton";
+import { ProtectedRoute } from "@/routes/ProtectedRoute";
+
+const Home = lazy(() => import("@/pages/Home"));
+const Login = lazy(() => import("@/pages/Login"));
+const Signup = lazy(() => import("@/pages/Signup"));
+const Chat = lazy(() => import("@/pages/Chat"));
+const BotDetail = lazy(() => import("@/pages/BotDetail"));
+const Settings = lazy(() => import("@/pages/Settings"));
+const AdminAnalytics = lazy(() => import("@/pages/AdminAnalytics"));
+const NotFound = lazy(() => import("@/pages/NotFound"));
+
+const router = createBrowserRouter([
+  {
+    element: <AppShell />,
+    errorElement: <NotFound variant="error" />,
+    children: [
+      { index: true, element: <Home /> },
+      { path: "login", element: <Login /> },
+      { path: "register", element: <Signup /> },
+      { path: "signup", element: <Signup /> },
+      { path: "bots/:botId", element: <BotDetail /> },
+      {
+        element: <ProtectedRoute />,
+        children: [
+          { path: "chat/:conversationId?", element: <Chat /> },
+          { path: "settings", element: <Settings /> },
+        ],
+      },
+      {
+        element: <ProtectedRoute roles={["admin"]} />,
+        children: [
+          { path: "admin/analytics", element: <AdminAnalytics /> },
+          { path: "admin", element: <Navigate to="/admin/analytics" replace /> },
+        ],
+      },
+      { path: "*", element: <NotFound /> },
+    ],
+  },
+]);
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      retry: 1,
+    },
+  },
+});
 
 export default function App() {
-  const location = useLocation();
-  const isChatRoute = location.pathname.startsWith('/chat');
-
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 selection:bg-indigo-500 selection:text-white transition-colors duration-200">
-      {/* Top Navbar with Theme Toggle */}
-      <Navbar />
-
-      {/* Main Content Area */}
-      <main className="flex-1 flex flex-col">
-        <Routes>
-          {/* Public Routes */}
-          <Route path="/" element={<Home />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/signup" element={<Signup />} />
-
-          {/* Protected Route for Bot Chat (Day 10 UI) */}
-          <Route
-            path="/chat/:slug"
-            element={
-              <ProtectedRoute>
-                <ChatPage />
-              </ProtectedRoute>
-            }
-          />
-
-          {/* Protected Route for Admin Dashboard (Day 12) */}
-          <Route
-            path="/admin"
-            element={
-              <ProtectedRoute adminOnly={true}>
-                <Admin />
-              </ProtectedRoute>
-            }
-          />
-
-          {/* Nicer 404 Route (Requirement 5) */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </main>
-
-      {/* Footer (Rendered on Home, Login, Signup) */}
-      {!isChatRoute && (
-        <footer className="border-t border-slate-200 dark:border-slate-900 py-6 text-center text-xs text-slate-500 transition-colors">
-          <p>Multi-Bot AI Chat Platform &copy; {new Date().getFullYear()} &bull; Built with React, Vite & Tailwind CSS</p>
-        </footer>
-      )}
-    </div>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <ThemeProvider>
+          <ChatProvider>
+            <TooltipProvider>
+              <ToastProvider>
+                <Suspense fallback={<PageSkeleton />}>
+                  <RouterProvider router={router} />
+                </Suspense>
+              </ToastProvider>
+            </TooltipProvider>
+          </ChatProvider>
+        </ThemeProvider>
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }

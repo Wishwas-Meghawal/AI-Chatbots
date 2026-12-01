@@ -1,0 +1,107 @@
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Surfaces (dark-first) */
+  --bg: #0B0D11;
+  --bg-ch: 11 13 17;
+  --surface: #11141A;
+  --surface-ch: 17 20 26;
+  --surface-2: #171B23;
+  --surface-2-ch: 23 27 35;
+  --surface-3: #1E232D;
+  --surface-3-ch: 30 35 45;
+
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  /* Text */
+  --fg: #E9ECF2;
+  --fg-ch: 233 236 242;
+  --fg-muted: #9099AD;
+  --fg-muted-ch: 144 153 173;
+  --fg-subtle: #667085;
+  --fg-subtle-ch: 102 112 133;
+
+  /* Accent (single lime accent, used sparingly) */
+  --accent: #C6F432;
+  --accent-ch: 198 244 50;
+  --accent-hover: #D4F85C;
+  --accent-hover-ch: 212 248 92;
+  --accent-fg: #0B0D11;
+  --accent-fg-ch: 11 13 17;
+
+  /* Status */
+  --success: #3DD68C;
+  --success-ch: 61 214 140;
+  --warning: #F5A524;
+  --warning-ch: 245 165 36;
+  --danger: #F2555A;
+  --danger-ch: 242 85 90;
+  --info: #5BA8FF;
+  --info-ch: 91 168 255;
+
+  /* Bot accents (muted; only in BotCard / Avatar / Chip) */
+  --bot-gym: #FF8A4C;
+  --bot-gym-ch: 255 138 76;
+  --bot-health: #2DD4BF;
+  --bot-health-ch: 45 212 191;
+  --bot-coding: #7C9CFF;
+  --bot-coding-ch: 124 156 255;
+  --bot-creative: #E2A93B;
+  --bot-creative-ch: 226 169 59;
+
+  /* Overlay shadow only */
+  --shadow-overlay: 0 8px 30px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #F6F7F9;
+  --bg-ch: 246 247 249;
+  --surface: #FFFFFF;
+  --surface-ch: 255 255 255;
+  --surface-2: #EEF0F4;
+  --surface-2-ch: 238 240 244;
+  --surface-3: #E4E7EE;
+  --surface-3-ch: 228 231 238;
+
+  --border: rgba(15, 23, 42, 0.10);
+  --border-strong: rgba(15, 23, 42, 0.20);
+
+  --fg: #11141A;
+  --fg-ch: 17 20 26;
+  --fg-muted: #4B5565;
+  --fg-muted-ch: 75 85 101;
+  --fg-subtle: #667085;
+  --fg-subtle-ch: 102 112 133;
+
+  /* High-contrast olive-lime on light surfaces (>= 4.5:1 AA) */
+  --accent: #4E6E00;
+  --accent-ch: 78 110 0;
+  --accent-hover: #3F5900;
+  --accent-hover-ch: 63 89 0;
+  --accent-fg: #FFFFFF;
+  --accent-fg-ch: 255 255 255;
+
+  --success: #137A4B;
+  --success-ch: 19 122 75;
+  --warning: #B45309;
+  --warning-ch: 180 83 9;
+  --danger: #C81E2B;
+  --danger-ch: 200 30 43;
+  --info: #1D6FD8;
+  --info-ch: 29 111 216;
+
+  --bot-gym: #C2410C;
+  --bot-gym-ch: 194 65 12;
+  --bot-health: #0F766E;
+  --bot-health-ch: 15 118 110;
+  --bot-coding: #3B5BDB;
+  --bot-coding-ch: 59 91 219;
+  --bot-creative: #A16207;
+  --bot-creative-ch: 161 98 7;
+
+  --shadow-overlay: 0 8px 30px rgba(15, 23, 42, 0.14);
+}
